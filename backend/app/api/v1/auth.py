@@ -2,7 +2,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from pymongo.errors import DuplicateKeyError
 
-from app.core.deps import get_current_user, MongoUser
+from app.core.deps import get_current_user, is_user_vip_active, MongoUser
 from app.core.mongodb import MongoDBManager
 from app.core.security import verify_password, get_password_hash, create_access_token
 from app.schemas.schemas import UserCreate, UserLogin, UserOut, Token
@@ -74,6 +74,9 @@ async def register(user_in: UserCreate):
         role=doc["role"],
         avatar_url=None,
         is_verified=doc["is_verified"],
+        is_vip=False,
+        vip_status="free",
+        vip_expires_at=None,
         created_at=doc["created_at"],
     )
 
@@ -134,6 +137,8 @@ async def login(response: Response, login_data: UserLogin):
     full_name = user.get("full_name") or normalized_email.split("@")[0]
     avatar_url = user.get("avatar_url")
     created_at = user.get("created_at") or datetime.utcnow()
+    vip_expires_at = user.get("vip_expires_at")
+    active_vip = is_user_vip_active(bool(user.get("is_vip", False)), vip_expires_at)
 
     return Token(
         access_token=token,
@@ -145,6 +150,9 @@ async def login(response: Response, login_data: UserLogin):
             role=role,
             avatar_url=avatar_url,
             is_verified=user.get("is_verified", False),
+            is_vip=active_vip,
+            vip_status="vip" if active_vip else "free",
+            vip_expires_at=vip_expires_at,
             created_at=created_at,
         ),
     )
@@ -165,5 +173,8 @@ async def get_me(current_user: MongoUser = Depends(get_current_user)):
         role=current_user.role,
         avatar_url=current_user.avatar_url,
         is_verified=current_user.is_verified,
+        is_vip=current_user.is_vip,
+        vip_status="vip" if current_user.is_vip else "free",
+        vip_expires_at=current_user.vip_expires_at,
         created_at=current_user.created_at,
     )

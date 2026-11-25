@@ -37,11 +37,11 @@ class MongoDBManager:
         logger.info(f"Đang kết nối MongoDB Atlas: {masked_uri} (Database: {cls.db_name})...")
 
         try:
-            # serverSelectionTimeoutMS=8000 to avoid long hangs
+            # serverSelectionTimeoutMS=5000 to avoid long hangs
             # tlsCAFile=certifi.where() fixes SSL/TLS issues on Windows with Atlas
             cls.client = AsyncMongoClient(
                 uri,
-                serverSelectionTimeoutMS=8000,
+                serverSelectionTimeoutMS=5000,
                 tlsCAFile=certifi.where(),
             )
             # Verify connectivity via ping
@@ -57,8 +57,15 @@ class MongoDBManager:
             await db.screening_results.create_index([("user_id", 1), ("created_at", -1)])
             await db.emotion_checkins.create_index([("user_id", 1), ("created_at", -1)])
             await db.ai_analyses.create_index([("user_id", 1), ("created_at", -1)])
+            await db.ai_conversations.create_index([("user_id", 1), ("updated_at", -1)])
+            await db.ai_messages.create_index([("conversation_id", 1), ("created_at", 1)])
+            await db.ai_chat_usage.create_index([("user_id", 1), ("created_at", -1)])
+            await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
             await db.community_posts.create_index([("created_at", -1)])
             await db.community_posts.create_index([("author_id", 1)])
+            await db.community_posts.create_index([("status", 1), ("created_at", -1)])
+            await db.community_media_uploads.create_index("public_id", unique=True)
+            await db.community_media_uploads.create_index([("uploader_id", 1), ("created_at", -1)])
             await db.community_reports.create_index([("post_id", 1), ("created_at", -1)])
             await db.appointments.create_index([("user_id", 1), ("created_at", -1)])
             await db.appointments.create_index(
@@ -68,7 +75,26 @@ class MongoDBManager:
             )
             await db.professionals.create_index("id", unique=True)
             await db.tarot_readings.create_index([("user_id", 1), ("created_at", -1)])
+            await db.guest_tarot_usage.create_index([("session_id", 1), ("date_vn", 1)], unique=True)
             await db.numerology_records.create_index([("user_id", 1), ("created_at", -1)])
+            await db.vip_orders.create_index("order_code", unique=True)
+            await db.vip_orders.create_index("idempotency_key", unique=True, sparse=True)
+            await db.vip_orders.create_index([("user_id", 1), ("created_at", -1)])
+            await db.research_text_samples.create_index([("participant_code", 1), ("created_at", -1)])
+            await db.audit_logs.create_index([("created_at", -1)])
+            await db.audit_logs.create_index([("admin_id", 1), ("created_at", -1)])
+            await db.consultation_notes.create_index([("professional_id", 1), ("created_at", -1)])
+            await db.consultation_notes.create_index([("professional_id", 1), ("client_id", 1)])
+            await db.consultation_conversations.create_index([("user_id", 1), ("professional_id", 1)], unique=True)
+            await db.consultation_conversations.create_index([("last_message_at", -1)])
+            await db.consultation_messages.create_index([("conversation_id", 1), ("created_at", 1)])
+            await db.consultation_messages.create_index([("appointment_id", 1), ("created_at", 1)])
+            await db.consultation_messages.create_index([("recipient_id", 1), ("is_read", 1)])
+            await db.friendships.create_index("pair_key", unique=True)
+            await db.friendships.create_index([("addressee_id", 1), ("status", 1)])
+            await db.direct_messages.create_index([("pair_key", 1), ("created_at", 1)])
+            await db.direct_messages.create_index([("recipient_id", 1), ("is_read", 1)])
+            await db.professionals.create_index("user_id", sparse=True)
             logger.info("Đã xác nhận Unique Index và Query Indexes trên MongoDB Atlas.")
         except Exception as e:
             cls.is_connected = False

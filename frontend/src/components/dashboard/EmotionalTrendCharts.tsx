@@ -177,22 +177,22 @@ export function EmotionalTrendCharts() {
                 <AreaChart data={trendsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorMood" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6457E8" stopOpacity={0.6} />
-                      <stop offset="95%" stopColor="#6457E8" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor="#326F65" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#326F65" stopOpacity={0.0} />
                     </linearGradient>
                     <linearGradient id="colorEnergy" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#FFCB24" stopOpacity={0.5} />
-                      <stop offset="95%" stopColor="#FFCB24" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor="#5B92B8" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="#5B92B8" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="day" stroke="#716A8E" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#716A8E" fontSize={11} domain={[0, 5]} tickLine={false} />
+                  <XAxis dataKey="day" stroke="var(--text-secondary)" fontSize={11} tickLine={false} />
+                  <YAxis stroke="var(--text-secondary)" fontSize={11} domain={[0, 5]} tickLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#171329",
-                      borderColor: "#302848",
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
                       borderRadius: "12px",
-                      color: "#F7F5FF",
+                      color: "var(--text-primary)",
                       fontSize: "12px",
                     }}
                   />
@@ -200,7 +200,7 @@ export function EmotionalTrendCharts() {
                     type="monotone"
                     dataKey="mood"
                     name="Tâm trạng (1-5)"
-                    stroke="#6457E8"
+                    stroke="#326F65"
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#colorMood)"
@@ -209,7 +209,7 @@ export function EmotionalTrendCharts() {
                     type="monotone"
                     dataKey="energy"
                     name="Mức năng lượng (1-5)"
-                    stroke="#FFCB24"
+                    stroke="#5B92B8"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorEnergy)"
@@ -226,80 +226,119 @@ export function EmotionalTrendCharts() {
         </p>
       </div>
 
-      {/* 1-column Donut Chart: Emotion Breakdown */}
-      <div className="astra-card p-6 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between pb-3 border-b border-[#302848] mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-[#FFCB24]/20 text-[#FFCB24]">
+      {/* 1-column Donut Chart: Emotion Breakdown (Refined Calm Wellness) */}
+      <div className="astra-card p-5 sm:p-6 flex flex-col justify-between">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 rounded-lg bg-[var(--soft-green)] text-[var(--primary)]">
                 <PieIcon className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#F7F5FF]">Phân bổ Cảm xúc</h3>
-                <p className="text-[11px] text-[#A6A0BF]">Tỷ lệ các trạng thái tâm trạng</p>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Phân bổ Cảm xúc</h3>
+                <p className="text-[11px] text-[var(--text-secondary)]">Tỷ lệ trạng thái tâm trạng gần đây</p>
               </div>
             </div>
           </div>
 
           {isLoading ? (
-            <div className="h-56 w-full flex items-center justify-center text-xs text-[#A6A0BF]">
-              <RefreshCw className="w-4 h-4 animate-spin text-[#FFCB24]" />
+            <div className="h-44 w-full flex items-center justify-center text-xs text-[var(--text-secondary)]">
+              <RefreshCw className="w-4 h-4 animate-spin text-[var(--primary)]" />
             </div>
           ) : pieData.length === 0 ? (
-            <div className="h-56 w-full flex flex-col items-center justify-center text-center p-4 text-[#A6A0BF] text-xs">
-              <PieIcon className="w-6 h-6 text-[#716A8E] mb-2" />
-              <span>Chưa có dữ liệu phân bổ</span>
+            <div className="h-44 w-full flex flex-col items-center justify-center text-center p-4 rounded-xl bg-[var(--surface-secondary)] border border-dashed border-[var(--border)] text-[var(--text-secondary)] text-xs">
+              <PieIcon className="w-6 h-6 text-[var(--primary)] mb-2 opacity-70" />
+              <p className="font-medium text-[var(--text-primary)]">Chưa có dữ liệu phân bổ</p>
+              <p className="text-[11px] mt-0.5">Hãy điểm danh cảm xúc để xem biểu đồ của bạn.</p>
             </div>
-          ) : (
-            <>
-              <div className="h-56 w-full flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
-                      paddingAngle={4}
-                      dataKey="value"
-                    >
-                      {pieData.map((entry: any, index: number) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} stroke="#171329" strokeWidth={2} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(val: any) => [`${val}%`, "Tỷ lệ"]}
-                      contentStyle={{
-                        backgroundColor: "#171329",
-                        borderColor: "#302848",
-                        borderRadius: "12px",
-                        color: "#F7F5FF",
-                        fontSize: "11px",
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-
-              {/* Legend */}
-              <div className="space-y-1.5 mt-2">
-                {pieData.map((item: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between text-[11px]">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-[#A6A0BF]">{item.name}</span>
+          ) : (() => {
+            const pastelPalette = ["#326F65", "#5B92B8", "#7FB09D", "#C49A45", "#C46D7A"];
+            const sortedPie = [...pieData].sort((a: any, b: any) => (b.value || 0) - (a.value || 0));
+            const topEmotion = sortedPie[0];
+            return (
+              <>
+                <div className="relative h-44 w-full flex items-center justify-center">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={44}
+                        outerRadius={66}
+                        paddingAngle={3}
+                        cornerRadius={6}
+                        dataKey="value"
+                      >
+                        {pieData.map((_entry: any, index: number) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={pastelPalette[index % pastelPalette.length]}
+                            stroke="var(--surface)"
+                            strokeWidth={2}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val: any) => [`${val}%`, "Tỷ lệ"]}
+                        contentStyle={{
+                          backgroundColor: "var(--surface)",
+                          borderColor: "var(--border)",
+                          borderRadius: "12px",
+                          color: "var(--text-primary)",
+                          fontSize: "12px",
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  {topEmotion && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-lg font-bold text-[var(--text-primary)] leading-none">
+                        {topEmotion.value}%
+                      </span>
+                      <span className="text-[10px] text-[var(--text-secondary)] mt-1 max-w-[74px] truncate text-center">
+                        {topEmotion.name}
+                      </span>
                     </div>
-                    <span className="font-semibold text-[#F7F5FF]">{item.value}%</span>
+                  )}
+                </div>
+
+                {/* Short Calm Summary */}
+                {topEmotion && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[var(--soft-green)]/55 border border-[var(--border)] text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Trạng thái nổi bật nhất là{" "}
+                    <strong className="text-[var(--text-primary)]">{topEmotion.name}</strong> ({topEmotion.value}%)
+                    trong tổng số <strong className="text-[var(--text-primary)]">{totalCheckins}</strong> lượt điểm danh.
                   </div>
-                ))}
-              </div>
-            </>
-          )}
+                )}
+
+                {/* Compact Legend */}
+                <div className="grid grid-cols-1 gap-2">
+                  {pieData.map((item: any, idx: number) => {
+                    const swatch = pastelPalette[idx % pastelPalette.length];
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: swatch }} />
+                          <span className="text-[var(--text-secondary)] truncate">{item.name}</span>
+                        </div>
+                        <span className="font-semibold text-[var(--text-primary)] shrink-0">{item.value}%</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
-        <div className="pt-3 border-t border-[#302848] mt-3">
-          <span className="text-[10px] text-[#716A8E]">Tổng hợp từ các điểm danh gần nhất của tài khoản.</span>
+        <div className="pt-3 border-t border-[var(--border)] mt-4">
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            Tổng hợp từ các lần điểm danh gần nhất của tài khoản.
+          </span>
         </div>
       </div>
     </div>

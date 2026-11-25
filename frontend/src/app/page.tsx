@@ -27,6 +27,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { CRISIS_HOTLINE_VI } from "@/lib/utils";
+import { LandingHeader } from "@/components/layout/LandingHeader";
+import { HeroSection } from "@/components/landing/HeroSection";
+import { DailyTarotExperience } from "@/components/tarot/DailyTarotExperience";
 
 export default function LandingPage() {
   const { user, isAuthenticated } = useAuth();
@@ -116,11 +119,11 @@ export default function LandingPage() {
     },
     {
       id: "screening",
-      title: "Kiểm tra Sàng lọc PHQ-9 / GAD-7",
-      desc: "Thang đo trắc nghiệm lâm sàng chuẩn hóa quốc tế chấm điểm cố định.",
+      title: "Đánh giá Tâm lý DASS-21",
+      desc: "Thang đo 21 câu chuẩn hóa đánh giá riêng Trầm cảm, Lo âu và Stress.",
       icon: Brain,
-      badge: "Lâm sàng",
-      badgeColor: "bg-[#49C8DC]/20 text-[#49C8DC] border-[#49C8DC]/40",
+      badge: "DASS-21",
+      badgeColor: "bg-[var(--soft-green)] text-[var(--primary)] border-[var(--border)]",
       href: "/screening",
     },
     {
@@ -146,156 +149,25 @@ export default function LandingPage() {
   const currentMood = moods[selectedMood];
 
   return (
-    <div className="min-h-screen bg-[#0B0B14] text-[#F7F5FF] flex flex-col relative selection:bg-[#6457E8] selection:text-white">
-      {/* Ambient Cosmic Lights */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[450px] bg-gradient-to-b from-[#6457E8]/20 via-[#7C3AED]/10 to-transparent blur-[120px] pointer-events-none" />
-      <div className="absolute top-[400px] right-0 w-[500px] h-[500px] bg-[#49C8DC]/10 blur-[140px] pointer-events-none" />
-      <div className="absolute top-[800px] left-0 w-[500px] h-[500px] bg-[#FFCB24]/8 blur-[140px] pointer-events-none" />
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-primary)] flex flex-col relative selection:bg-[var(--primary)] selection:text-white transition-colors duration-200">
+      {/* Soft Calm Wellness pastel ambiance */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[780px] h-[360px] bg-[var(--soft-green)]/45 blur-[110px] pointer-events-none" />
+      <div className="absolute top-[420px] right-0 w-[440px] h-[440px] bg-[var(--soft-blue)]/40 blur-[120px] pointer-events-none" />
 
       {/* ========================================================= */}
       {/* 1. TOP HEADER / NAVBAR                                   */}
       {/* ========================================================= */}
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#0B0B14]/85 border-b border-[#302848]/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-          {/* Brand Logo */}
-          <Link href="/" className="flex items-center gap-3 group flex-shrink-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#6457E8] via-[#8B5CF6] to-[#FFCB24] p-[1px] shadow-[0_0_20px_rgba(100,87,232,0.4)] group-hover:shadow-[0_0_25px_rgba(251,191,36,0.5)] transition-all">
-              <div className="w-full h-full bg-[#0B0B14] rounded-2xl flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-[#FFCB24] animate-pulse" />
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base tracking-wider text-[#F7F5FF] font-['Plus_Jakarta_Sans']">
-                  MIND TRACE
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#6457E8]/25 text-[#A78BFA] border border-[#6457E8]/50">
-                  AI
-                </span>
-              </div>
-              <p className="text-[11px] text-[#A6A0BF] tracking-tight">Tâm Trí & Sức Khỏe Tinh Thần</p>
-            </div>
-          </Link>
-
-          {/* Center Navigation Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-1.5 text-xs font-medium text-[#A6A0BF]">
-            <Link
-              href="/companion"
-              className="px-3.5 py-2 rounded-xl hover:text-[#F7F5FF] hover:bg-[#171329] transition-colors"
-            >
-              Trợ Lý AI Tâm Sự
-            </Link>
-            <Link
-              href="/screening"
-              className="px-3.5 py-2 rounded-xl hover:text-[#F7F5FF] hover:bg-[#171329] transition-colors"
-            >
-              Kiểm Tra Tâm Lý
-            </Link>
-            <Link
-              href="/ai-analysis"
-              className="px-3.5 py-2 rounded-xl hover:text-[#F7F5FF] hover:bg-[#171329] transition-colors"
-            >
-              Phân Tích Cảm Xúc
-            </Link>
-            <Link
-              href="/journal"
-              className="px-3.5 py-2 rounded-xl hover:text-[#F7F5FF] hover:bg-[#171329] transition-colors"
-            >
-              Nhật Ký & Tarot
-            </Link>
-            <Link
-              href="/experts"
-              className="px-3.5 py-2 rounded-xl hover:text-[#F7F5FF] hover:bg-[#171329] transition-colors"
-            >
-              Chuyên Gia
-            </Link>
-          </nav>
-
-          {/* Right Action Buttons */}
-          <div className="flex items-center gap-3">
-            {/* Emergency Hotline Button */}
-            <a
-              href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-              className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FF4D8D]/15 hover:bg-[#FF4D8D]/25 border border-[#FF4D8D]/40 text-[#FF4D8D] text-xs font-semibold transition-all shadow-[0_0_15px_rgba(255,77,141,0.15)]"
-              title="Tổng đài Hỗ trợ Khẩn cấp 24/7"
-            >
-              <PhoneCall className="w-3.5 h-3.5 animate-bounce" />
-              <span>Khẩn cấp: {CRISIS_HOTLINE_VI.phone}</span>
-            </a>
-
-            {/* Login or Dashboard Button */}
-            {isAuthenticated ? (
-              <Link
-                href="/dashboard"
-                className="gradient-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg"
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                <span>Bảng điều khiển</span>
-              </Link>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/login"
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#211B38] hover:bg-[#2c244b] border border-[#6457E8]/50 text-[#F7F5FF] flex items-center gap-1.5 transition-all shadow-md"
-                >
-                  <LogIn className="w-3.5 h-3.5 text-[#FFCB24]" />
-                  <span>Đăng Nhập</span>
-                </Link>
-                <Link
-                  href="/register"
-                  className="hidden md:inline-flex gradient-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 shadow-lg"
-                >
-                  <span>Bắt đầu miễn phí</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      <LandingHeader />
 
       {/* ========================================================= */}
-      {/* 2. HERO SECTION                                           */}
+      {/* 2. HERO SECTION (2-COLUMN 3D ANIMATED CALM WELLNESS)      */}
       {/* ========================================================= */}
-      <section className="relative pt-12 pb-8 lg:pt-20 lg:pb-12 text-center px-4 max-w-5xl mx-auto">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#6457E8]/20 border border-[#6457E8]/40 text-[#49C8DC] text-xs font-semibold mb-6 shadow-[0_0_20px_rgba(100,87,232,0.25)] animate-in fade-in duration-500">
-          <Sparkles className="w-4 h-4 text-[#FFCB24]" />
-          <span>HỆ SINH THÁI TÂM TRÍ & CẢM XÚC TRÍ TUỆ NHÂN TẠO</span>
-        </div>
-
-        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#F7F5FF] leading-tight mb-5">
-          Lắng Nghe Tâm Trí • Thấu Hiểu Cảm Xúc <br className="hidden sm:inline" />
-          <span className="bg-gradient-to-r from-[#6457E8] via-[#49C8DC] to-[#FFCB24] bg-clip-text text-transparent">
-            Chăm Sóc Sức Khỏe Tinh Thần Cùng AI
-          </span>
-        </h1>
-
-        <p className="text-sm sm:text-base text-[#A6A0BF] max-w-2xl mx-auto leading-relaxed mb-8">
-          Không gian an toàn tuyệt đối kết hợp giữa thang đo trắc nghiệm tâm lý chuẩn hóa quốc tế (PHQ-9 / GAD-7),
-          phân tích phổ cảm xúc bằng NLP tiếng Việt và trợ lý AI đồng cảm 24/7.
-        </p>
-
-        {/* Quick Trust Highlights */}
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs text-[#A6A0BF] mb-10">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-            <span>Bảo mật dữ liệu Nghị định 13/2023</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-[#49C8DC]" />
-            <span>Thang đo PHQ-9 & GAD-7 chuẩn tắc</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Lock className="w-4 h-4 text-[#FFCB24]" />
-            <span>Nhật ký riêng tư mã hóa</span>
-          </div>
-        </div>
-      </section>
+      <HeroSection />
 
       {/* ========================================================= */}
       {/* 3. KHUNG TƯƠNG TÁC TRUNG TÂM (CENTRAL INTERACTIVE HUB)   */}
       {/* ========================================================= */}
-      <section className="max-w-4xl w-full mx-auto px-4 mb-20 relative z-10">
+      <section id="how-it-works" className="max-w-4xl w-full mx-auto px-4 mb-20 relative z-10 scroll-mt-24">
         <div className="astra-card p-6 sm:p-10 relative overflow-hidden border border-[#6457E8]/40 shadow-[0_0_40px_rgba(100,87,232,0.18)]">
           {/* Card Ambient Glow Behind Widget */}
           <div
@@ -464,6 +336,13 @@ export default function LandingPage() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* 3.5. THÔNG ĐIỆP TAROT HÔM NAY (RÚT 1 LÁ MIỄN PHÍ)         */}
+      {/* ========================================================= */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-24 relative z-10">
+        <DailyTarotExperience variant="section" />
       </section>
 
       {/* ========================================================= */}
@@ -637,8 +516,14 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {/* Col 1: Brand Info */}
             <div className="space-y-3 md:col-span-1">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#FFCB24]" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 flex items-center justify-center shrink-0">
+                  <img
+                    src="/branding/logotachnen.png"
+                    alt="MIND TRACE AI Logo"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <span className="font-bold text-sm tracking-wider text-[#F7F5FF]">MIND TRACE AI</span>
               </div>
               <p className="text-[11px] leading-relaxed text-[#716A8E]">

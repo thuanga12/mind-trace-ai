@@ -3,130 +3,458 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: #0B0916;
-    --foreground: #F7F5FF;
-    --sidebar: #090813;
-    --card: #171329;
-    --surface-secondary: #211B38;
-    --primary: #6457E8;
-    --primary-hover: #786DF0;
-    --accent-gold: #FFCB24;
-    --accent-cyan: #49C8DC;
-    --text-primary: #F7F5FF;
-    --text-secondary: #A6A0BF;
-    --border: #302848;
+  /* ============================================================
+     CALM WELLNESS DESIGN SYSTEM — LIGHT MODE (WCAG AA VERIFIED)
+     Primary #326F65 on #FFF: 5.9:1 | Text #2F3532 on #F7F4EC: 11.4:1
+     Secondary #52645D on #F7F4EC: 5.7:1 | Soft Green #28594F on #DCEDE6: 7.1:1
+     Soft Blue #244F68 on #D5E7F2: 6.8:1
+     ============================================================ */
+  :root,
+  html[data-theme="light"] {
+    --bg: #F7F4EC;
+    --surface: #FFFFFF;
+    --surface-secondary: #FAFCFA;
+    --primary: #326F65;
+    --primary-hover: #285A52;
+    --primary-foreground: #FFFFFF;
+    --soft-green: #DCEDE6;
+    --soft-green-text: #28594F;
+    --soft-blue: #D5E7F2;
+    --soft-blue-text: #244F68;
+    --blue-accent: #5B92B8;
+    --border: #DCE7E1;
+    --text-primary: #2F3532;
+    --text-secondary: #52645D;
+    --text-muted: #586B64;
+    --shadow-card: 0 10px 30px -12px rgba(47, 53, 50, 0.08);
+    color-scheme: light;
+  }
+
+  /* ============================================================
+     CALM WELLNESS DESIGN SYSTEM — DARK MODE (WCAG AA VERIFIED)
+     ============================================================ */
+  html[data-theme="dark"],
+  html.dark {
+    --bg: #111B27;
+    --surface: #1A2933;
+    --surface-secondary: #233741;
+    --primary: #75B8AC;
+    --primary-hover: #5FA699;
+    --primary-foreground: #111B27;
+    --soft-green: #1E3634;
+    --soft-green-text: #CBEAE2;
+    --soft-blue: #1C3140;
+    --soft-blue-text: #CBE4F5;
+    --blue-accent: #8DBDDC;
+    --border: #36515A;
+    --text-primary: #EDF5F2;
+    --text-secondary: #B5C8C5;
+    --text-muted: #9DB4B0;
+    --shadow-card: 0 14px 36px -14px rgba(0, 0, 0, 0.42);
+    color-scheme: dark;
   }
 
   * {
-    border-color: #302848;
+    border-color: var(--border);
   }
 
   body {
-    background-color: #0B0916;
-    color: #F7F5FF;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-be-vietnam-pro), 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     overflow-x: hidden;
     min-height: 100vh;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 }
 
 /* Custom scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090813;
+  background: var(--bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #302848;
-  border-radius: 4px;
+  background: var(--border);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #6457E8;
+  background: var(--primary);
 }
 
-/* Glow effects & custom cards */
+/* ============================================================
+   SHARED CALM WELLNESS COMPONENT PRIMITIVES
+   ============================================================ */
 .astra-card {
-  background: linear-gradient(180deg, rgba(33, 27, 56, 0.7) 0%, rgba(23, 19, 41, 0.9) 100%);
-  border: 1px solid #302848;
-  border-radius: 1rem;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  backdrop-filter: blur(12px);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
 .astra-card:hover {
-  border-color: rgba(100, 87, 232, 0.5);
-  box-shadow: 0 0 25px -5px rgba(100, 87, 232, 0.25);
+  border-color: var(--primary);
 }
 
-.astra-card-gold:hover {
-  border-color: rgba(255, 203, 36, 0.5);
-  box-shadow: 0 0 25px -5px rgba(255, 203, 36, 0.25);
-}
-
+.astra-card-gold:hover,
 .astra-card-cyan:hover {
-  border-color: rgba(73, 200, 220, 0.5);
-  box-shadow: 0 0 25px -5px rgba(73, 200, 220, 0.25);
+  border-color: var(--blue-accent);
 }
 
 .gradient-btn-primary {
-  background: linear-gradient(135deg, #6457E8 0%, #7B68EE 100%);
-  color: #F7F5FF;
-  font-weight: 500;
-  transition: all 0.25s ease;
-  box-shadow: 0 4px 14px 0 rgba(100, 87, 232, 0.39);
+  background: var(--primary);
+  color: var(--primary-foreground) !important;
+  font-weight: 600;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+  box-shadow: 0 4px 12px -2px rgba(50, 111, 101, 0.26);
 }
 
 .gradient-btn-primary:hover {
-  background: linear-gradient(135deg, #786DF0 0%, #8A78F5 100%);
-  box-shadow: 0 6px 20px 0 rgba(100, 87, 232, 0.55);
-  transform: translateY(-1px);
+  background: var(--primary-hover);
 }
 
 .gradient-btn-gold {
-  background: linear-gradient(135deg, #FFCB24 0%, #FFA500 100%);
-  color: #090813;
+  background: var(--primary);
+  color: var(--primary-foreground) !important;
   font-weight: 600;
-  transition: all 0.25s ease;
-  box-shadow: 0 4px 14px 0 rgba(255, 203, 36, 0.35);
+  transition: background-color 0.2s ease;
 }
 
 .gradient-btn-gold:hover {
-  background: linear-gradient(135deg, #FFD54F 0%, #FFB300 100%);
-  box-shadow: 0 6px 20px 0 rgba(255, 203, 36, 0.5);
-  transform: translateY(-1px);
+  background: var(--primary-hover);
 }
 
-.gradient-text-gold {
-  background: linear-gradient(135deg, #FFCB24 0%, #FFD700 50%, #FFA500 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
+.gradient-text-gold,
 .gradient-text-purple {
-  background: linear-gradient(135deg, #9D4EDD 0%, #6457E8 50%, #49C8DC 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--primary);
+  background: none;
+  -webkit-text-fill-color: initial;
 }
 
-/* Cosmic background glow */
 .cosmic-bg-glow {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  background: 
-    radial-gradient(circle at 15% 20%, rgba(100, 87, 232, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 85% 75%, rgba(73, 200, 220, 0.06) 0%, transparent 40%),
-    radial-gradient(circle at 50% 50%, rgba(255, 203, 36, 0.03) 0%, transparent 50%);
-  z-index: 0;
+  display: none;
 }
 
+/* ============================================================
+   LIGHT MODE SEMANTIC CONTRAST BRIDGE (WCAG AA SAFE)
+   Separates SOLID primary backgrounds (white text) from
+   PASTEL/TRANSLUCENT backgrounds (dark WCAG AA text)!
+   ============================================================ */
+html[data-theme="light"] [class*="bg-[#0B0916]"],
+html[data-theme="light"] [class*="bg-[#0B0B14]"],
+html[data-theme="light"] [class*="bg-[#07060D]"],
+html[data-theme="light"] [class*="bg-[#090813]"],
+html[data-theme="light"] [class*="bg-[#0E0C1C]"] {
+  background-color: var(--bg) !important;
+}
+
+html[data-theme="light"] [class*="bg-[#171329]"],
+html[data-theme="light"] [class*="bg-[#120F24]"],
+html[data-theme="light"] [class*="bg-[#100D1E]"],
+html[data-theme="light"] [class*="bg-[#110D21]"],
+html[data-theme="light"] [class*="bg-[#110E22]"],
+html[data-theme="light"] [class*="bg-[#0F0D1E]"],
+html[data-theme="light"] [class*="bg-[#141126]"],
+html[data-theme="light"] [class*="bg-[#1E1938]"] {
+  background-color: var(--surface) !important;
+}
+
+html[data-theme="light"] [class*="bg-[#211B38]"],
+html[data-theme="light"] [class*="bg-[#252040]"],
+html[data-theme="light"] [class*="bg-[#1E1838]"] {
+  background-color: var(--surface-secondary) !important;
+}
+
+html[data-theme="light"] [class*="from-[#211B38]"],
+html[data-theme="light"] [class*="from-[#171329]"],
+html[data-theme="light"] [class*="to-[#090813]"],
+html[data-theme="light"] [class*="to-[#0B0916]"] {
+  background-image: none !important;
+  background-color: var(--surface) !important;
+}
+
+html[data-theme="light"] [class*="border-[#302848]"],
+html[data-theme="light"] [class*="border-[#252040]"],
+html[data-theme="light"] [class*="border-[#6457E8]"],
+html[data-theme="light"] [class*="border-[#49C8DC]"] {
+  border-color: var(--border) !important;
+}
+
+/* Primary & secondary text legibility on light surfaces */
+html[data-theme="light"] [class*="text-[#F7F5FF]"],
+html[data-theme="light"] [class*="text-[#D8D3EE]"],
+html[data-theme="light"] [class*="text-[#D7D2EC]"] {
+  color: var(--text-primary) !important;
+}
+
+html[data-theme="light"] [class*="text-[#A6A0BF]"],
+html[data-theme="light"] [class*="text-[#716A8E]"] {
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme="light"] [class*="text-[#6457E8]"],
+html[data-theme="light"] [class*="text-[#9F96FF]"],
+html[data-theme="light"] [class*="text-[#C4B5FD]"],
+html[data-theme="light"] [class*="text-[#A78BFA]"],
+html[data-theme="light"] [class*="text-[#49C8DC]"] {
+  color: var(--primary) !important;
+}
+
+/* Remap bright neon accent texts to WCAG AA dark equivalents on light backgrounds */
+html[data-theme="light"] [class*="text-[#FFCB24]"] {
+  color: #7A540A !important;
+}
+
+html[data-theme="light"] [class*="text-[#10B981]"] {
+  color: #24634D !important;
+}
+
+html[data-theme="light"] [class*="text-[#FF4D8D]"],
+html[data-theme="light"] [class*="text-[#FF8FB6]"],
+html[data-theme="light"] [class*="text-[#FFCADC]"] {
+  color: #9E2644 !important;
+}
+
+/* SOLID primary buttons ONLY (excludes translucent bg-[#6457E8]/20 pastel badges!) */
+html[data-theme="light"] [class*="bg-[#6457E8]"]:not([class*="bg-[#6457E8]/"]),
+html[data-theme="light"] [class*="bg-[#548F84]"]:not([class*="bg-[#548F84]/"]),
+html[data-theme="light"] [class*="bg-[#548E84]"]:not([class*="bg-[#548E84]/"]) {
+  background-color: var(--primary) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] [class*="bg-[#6457E8]"]:not([class*="bg-[#6457E8]/"]):hover,
+html[data-theme="light"] [class*="bg-[#548F84]"]:not([class*="bg-[#548F84]/"]):hover,
+html[data-theme="light"] [class*="bg-[#548E84]"]:not([class*="bg-[#548E84]/"]):hover {
+  background-color: var(--primary-hover) !important;
+}
+
+/* SOLID semantic action buttons (Approve / Reject / Danger) in Light Mode */
+html[data-theme="light"] [class*="bg-[#10B981]"]:not([class*="bg-[#10B981]/"]) {
+  background-color: #286A54 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] [class*="bg-[#FF4D8D]"]:not([class*="bg-[#FF4D8D]/"]) {
+  background-color: #A82848 !important;
+  color: #FFFFFF !important;
+}
+
+/* PASTEL translucent badges & icon wells -> DARK high-contrast text (NEVER white text!) */
+html[data-theme="light"] [class*="bg-[#6457E8]/"],
+html[data-theme="light"] [class*="bg-[#10B981]/"] {
+  background-color: var(--soft-green) !important;
+  color: var(--soft-green-text) !important;
+}
+
+html[data-theme="light"] [class*="bg-[#49C8DC]/"] {
+  background-color: var(--soft-blue) !important;
+  color: var(--soft-blue-text) !important;
+}
+
+html[data-theme="light"] [class*="bg-[#FFCB24]/"] {
+  background-color: #FBF1D7 !important;
+  color: #75510B !important;
+}
+
+html[data-theme="light"] [class*="bg-[#FF4D8D]/"] {
+  background-color: #FCE8EC !important;
+  color: #8F253B !important;
+}
+
+/* Prevent hover:text-white from turning text invisible on light secondary surfaces */
+html[data-theme="light"] [class*="hover:text-white"]:not([class*="bg-[#326F65]"]):not([class*="bg-[#6457E8]"]):not([class*="bg-[#FF4D8D]"]):not([class*="bg-[#10B981]"]):hover {
+  color: var(--text-primary) !important;
+}
+
+/* ============================================================
+   DARK MODE SEMANTIC BRIDGE (CALM WELLNESS DEEP SLATE)
+   ============================================================ */
+html[data-theme="dark"] [class*="bg-[#0B0916]"],
+html[data-theme="dark"] [class*="bg-[#0B0B14]"],
+html[data-theme="dark"] [class*="bg-[#07060D]"],
+html[data-theme="dark"] [class*="bg-[#090813]"],
+html[data-theme="dark"] [class*="bg-[#0E0C1C]"] {
+  background-color: var(--bg) !important;
+}
+
+html[data-theme="dark"] [class*="bg-[#171329]"],
+html[data-theme="dark"] [class*="bg-[#120F24]"],
+html[data-theme="dark"] [class*="bg-[#100D1E]"],
+html[data-theme="dark"] [class*="bg-[#110D21]"],
+html[data-theme="dark"] [class*="bg-[#110E22]"],
+html[data-theme="dark"] [class*="bg-[#0F0D1E]"],
+html[data-theme="dark"] [class*="bg-[#141126]"],
+html[data-theme="dark"] [class*="bg-[#1E1938]"] {
+  background-color: var(--surface) !important;
+}
+
+html[data-theme="dark"] [class*="bg-[#211B38]"],
+html[data-theme="dark"] [class*="bg-[#252040]"],
+html[data-theme="dark"] [class*="bg-[#1E1838]"] {
+  background-color: var(--surface-secondary) !important;
+}
+
+html[data-theme="dark"] [class*="border-[#302848]"],
+html[data-theme="dark"] [class*="border-[#252040]"] {
+  border-color: var(--border) !important;
+}
+
+html[data-theme="dark"] [class*="text-[#F7F5FF]"],
+html[data-theme="dark"] [class*="text-[#D8D3EE]"] {
+  color: var(--text-primary) !important;
+}
+
+html[data-theme="dark"] [class*="text-[#A6A0BF]"],
+html[data-theme="dark"] [class*="text-[#716A8E]"] {
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme="dark"] [class*="text-[#6457E8]"],
+html[data-theme="dark"] [class*="text-[#9F96FF]"],
+html[data-theme="dark"] [class*="text-[#49C8DC]"] {
+  color: var(--primary) !important;
+}
+
+/* ============================================================
+   HERO 3D ANIMATED LOGO KEYFRAMES (GPU transform & opacity only)
+   Tune speed/intensity easily via CSS custom properties below.
+   ============================================================ */
+:root {
+  --hero-float-duration: 6s;
+  --hero-float-distance: 10px;
+  --hero-orbit-duration: 16s;
+  --hero-orbit-slow-duration: 20s;
+  --hero-glow-duration: 9s;
+  --hero-sparkle-duration: 5.5s;
+}
+
+@keyframes heroLogoFloat3D {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(2.5deg) rotateY(-3deg);
+  }
+  50% {
+    transform: translate3d(0, calc(var(--hero-float-distance) * -1), 0) rotateX(-2deg) rotateY(3deg);
+  }
+}
+
+@keyframes heroPlatformShadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.34;
+  }
+  50% {
+    transform: scale(0.86);
+    opacity: 0.2;
+  }
+}
+
+@keyframes heroOrbitSpin {
+  0% {
+    transform: rotateX(72deg) rotateY(-12deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(72deg) rotateY(-12deg) rotateZ(360deg);
+  }
+}
+
+@keyframes heroOrbitSpinReverse {
+  0% {
+    transform: rotateX(68deg) rotateY(16deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateY(16deg) rotateZ(0deg);
+  }
+}
+
+@keyframes heroAmbientPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.92;
+  }
+}
+
+@keyframes heroSparkleFade {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.12);
+  }
+}
+
+.hero-logo-float {
+  animation: heroLogoFloat3D var(--hero-float-duration) ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-platform-shadow {
+  animation: heroPlatformShadow var(--hero-float-duration) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hero-orbit-primary {
+  animation: heroOrbitSpin var(--hero-orbit-duration) linear infinite;
+  will-change: transform;
+}
+
+.hero-orbit-secondary {
+  animation: heroOrbitSpinReverse var(--hero-orbit-slow-duration) linear infinite;
+  will-change: transform;
+}
+
+.hero-ambient-glow {
+  animation: heroAmbientPulse var(--hero-glow-duration) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hero-sparkle {
+  animation: heroSparkleFade var(--hero-sparkle-duration) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hero-anim-paused .hero-logo-float,
+.hero-anim-paused .hero-platform-shadow,
+.hero-anim-paused .hero-orbit-primary,
+.hero-anim-paused .hero-orbit-secondary,
+.hero-anim-paused .hero-ambient-glow,
+.hero-anim-paused .hero-sparkle {
+  animation-play-state: paused;
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .hero-logo-float,
+  .hero-platform-shadow,
+  .hero-orbit-primary,
+  .hero-orbit-secondary,
+  .hero-ambient-glow,
+  .hero-sparkle {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

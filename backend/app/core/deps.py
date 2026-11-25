@@ -16,6 +16,15 @@ oauth2_scheme = OAuth2PasswordBearer(
 )
 
 
+def is_user_vip_active(is_vip: bool, vip_expires_at: Optional[datetime]) -> bool:
+    """Check whether VIP flag is enabled and expiry timestamp is still in the future."""
+    if not is_vip or not vip_expires_at:
+        return False
+    now = datetime.utcnow()
+    expires = vip_expires_at.replace(tzinfo=None) if vip_expires_at.tzinfo is not None else vip_expires_at
+    return expires > now
+
+
 class MongoUserProfile:
     def __init__(self, full_name: str = "", avatar_url: Optional[str] = None):
         self.full_name = full_name
@@ -48,13 +57,14 @@ class MongoUser:
         self.avatar_url = avatar_url
         self.birth_date = birth_date
         self.address = address
-        self.is_vip = is_vip
+        self.raw_is_vip = bool(is_vip)
         self.vip_expires_at = vip_expires_at
+        self.is_vip = is_user_vip_active(bool(is_vip), vip_expires_at)
         self.created_at = created_at or datetime.utcnow()
         self.profile = MongoUserProfile(full_name=full_name, avatar_url=avatar_url)
 
     def __repr__(self):
-        return f"<MongoUser id={self.id} email={self.email} role={self.role}>"
+        return f"<MongoUser id={self.id} email={self.email} role={self.role} is_vip={self.is_vip}>"
 
 
 def get_db() -> Generator:
@@ -144,6 +154,10 @@ async def get_current_user(
         is_active=user_doc.get("is_active", True),
         is_verified=user_doc.get("is_verified", False),
         avatar_url=user_doc.get("avatar_url"),
+        birth_date=user_doc.get("birth_date"),
+        address=user_doc.get("address"),
+        is_vip=bool(user_doc.get("is_vip", False)),
+        vip_expires_at=user_doc.get("vip_expires_at"),
         created_at=user_doc.get("created_at"),
     )
 
@@ -177,10 +191,29 @@ async def get_current_user_optional(
             is_active=user_doc.get("is_active", True),
             is_verified=user_doc.get("is_verified", False),
             avatar_url=user_doc.get("avatar_url"),
+            birth_date=user_doc.get("birth_date"),
+            address=user_doc.get("address"),
+            is_vip=bool(user_doc.get("is_vip", False)),
+            vip_expires_at=user_doc.get("vip_expires_at"),
             created_at=user_doc.get("created_at"),
         )
     except Exception:
         return None
+
+
+def require_vip(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
+    """Server-side VIP entitlement and expiry guard."""
+    if not is_user_vip_active(current_user.raw_is_vip, current_user.vip_expires_at):
+        if current_user.raw_is_vip and current_user.vip_expires_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Gói VIP của bạn đã hết hạn. Vui lòng gia hạn tại trang /vip để tiếp tục sử dụng tính năng chuyên sâu.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tính năng chuyên sâu này chỉ dành cho thành viên VIP. Vui lòng nâng cấp gói VIP tại /vip.",
+        )
+    return current_user
 
 
 def require_role(allowed_roles: List[str]):
@@ -193,5 +226,52 @@ def require_role(allowed_roles: List[str]):
         return current_user
 
     return role_checker
+
+
+def require_admin(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
+    """Strict authorization dependency: guarantees caller is an active ADMIN."""
+    if current_user.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Quản trị viên (ADMIN).",
+        )
+    return current_user
+
+
+def require_moderator_or_admin(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
+    """Guarantees caller is an active ADMIN or MODERATOR for community moderation."""
+    if current_user.role not in ["ADMIN", "MODERATOR"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quyền truy cập bị từ chối. Chỉ Quản trị viên (ADMIN) hoặc Kiểm duyệt viên (MODERATOR) mới có quyền thực hiện thao tác này.",
+        )
+    return current_user
+
+
+def require_professional(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
+    """Guarantees caller is authenticated and has the role == 'PROFESSIONAL'."""
+    if current_user.role != "PROFESSIONAL":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+        )
+    return current_user
+
+
+def require_verified_professional(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
+    """Guarantees caller is an active, verified PROFESSIONAL approved by Admin."""
+    if current_user.role != "PROFESSIONAL":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+        )
+    if not current_user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Hồ sơ chuyên môn của bạn đang chờ Quản trị viên (Admin) xét duyệt và cấp phép hành nghề. Vui lòng liên hệ ban quản trị để được phê duyệt kích hoạt.",
+        )
+    return current_user
+
+
 
 

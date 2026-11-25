@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Lock, Mail, ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
+import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,7 +24,13 @@ export default function LoginPage() {
 
     const res = await login(email, password);
     if (res.success) {
-      router.push("/dashboard");
+      if (res.user?.role === "ADMIN") {
+        router.push("/admin");
+      } else if (res.user?.role === "PROFESSIONAL") {
+        router.push("/professional");
+      } else {
+        router.push("/dashboard");
+      }
     } else {
       setError(res.error || "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.");
     }
@@ -40,20 +47,33 @@ export default function LoginPage() {
     }
   };
 
-  return (
-    <div className="min-h-[80vh] flex items-center justify-center p-4">
-      <div className="w-full max-w-md astra-card p-8 relative overflow-hidden">
-        {/* Glow accent */}
-        <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#6457E8]/30 blur-2xl pointer-events-none" />
+  const handleQuickAdmin = async () => {
+    setEmail("admin@mindtrace.ai");
+    setPassword("Admin@MindTrace2026!");
+    const res = await login("admin@mindtrace.ai", "Admin@MindTrace2026!");
+    if (res.success) {
+      router.push("/admin");
+    } else {
+      setError(res.error || "Không thể đăng nhập tài khoản Admin.");
+    }
+  };
 
+  return (
+    <div className="min-h-[80vh] flex items-center justify-center p-4 relative">
+      <div className="fixed top-4 right-4 z-20">
+        <ThemeSwitcher variant="compact" />
+      </div>
+      <div className="w-full max-w-md astra-card p-8 relative overflow-hidden">
         <div className="text-center mb-6">
-          <div className="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-br from-[#6457E8] to-[#FFCB24] p-[1px] mb-3">
-            <div className="w-full h-full bg-[#090813] rounded-2xl flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-[#FFCB24]" />
-            </div>
+          <div className="inline-flex w-16 h-16 mb-3 items-center justify-center">
+            <img
+              src="/branding/logotachnen.png"
+              alt="MIND TRACE AI Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <h2 className="text-xl font-extrabold text-[#F7F5FF]">Đăng nhập Mind Trace AI</h2>
-          <p className="text-xs text-[#A6A0BF] mt-1">Đồng hành cùng sức khỏe tâm trí và cảm xúc của bạn</p>
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">Đăng nhập Mind Trace AI</h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Đồng hành cùng sức khỏe tâm trí và cảm xúc của bạn</p>
         </div>
 
         {error && (
@@ -62,22 +82,41 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Demo Fast Login Pill */}
-        <div className="mb-5 p-3 rounded-xl bg-[#211B38]/80 border border-[#6457E8]/40 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#10B981]" />
-            <div>
-              <p className="text-[11px] font-semibold text-[#F7F5FF]">Tài khoản Demo sẵn có</p>
-              <p className="text-[10px] text-[#A6A0BF]">demo@mindtrace.ai</p>
+        {/* Demo & Admin Fast Login Pills */}
+        <div className="space-y-2 mb-5">
+          <div className="p-2.5 rounded-xl bg-[#211B38]/80 border border-[#6457E8]/40 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#10B981]" />
+              <div>
+                <p className="text-[11px] font-semibold text-[#F7F5FF]">Tài khoản Demo (User)</p>
+                <p className="text-[10px] text-[#A6A0BF]">demo@mindtrace.ai</p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={handleQuickDemo}
+              className="px-2.5 py-1 rounded-lg bg-[#6457E8] text-white text-[11px] font-medium hover:bg-[#786DF0] transition-colors"
+            >
+              Vào User Demo
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleQuickDemo}
-            className="px-2.5 py-1 rounded-lg bg-[#6457E8] text-white text-[11px] font-medium hover:bg-[#786DF0] transition-colors"
-          >
-            Đăng nhập ngay
-          </button>
+
+          <div className="p-2.5 rounded-xl bg-[#211B38]/80 border border-[#FFCB24]/50 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#FFCB24]" />
+              <div>
+                <p className="text-[11px] font-semibold text-[#FFCB24]">Tài khoản Quản trị (Admin)</p>
+                <p className="text-[10px] text-[#A6A0BF]">admin@mindtrace.ai</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleQuickAdmin}
+              className="px-2.5 py-1 rounded-lg bg-[#FFCB24] text-black text-[11px] font-bold hover:bg-[#F59E0B] transition-colors shadow-glow"
+            >
+              Vào Portal Admin
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

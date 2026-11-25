@@ -6,6 +6,7 @@ from pymongo import errors as pymongo_errors
 
 from app.core.deps import get_current_user, MongoUser
 from app.core.mongodb import MongoDBManager
+from app.api.v1.notifications import create_user_notification
 from app.schemas.schemas import AppointmentCreate, AppointmentOut, ProfessionalOut
 
 router = APIRouter(prefix="/professionals", tags=["Professional Directory & Consultation"])
@@ -133,26 +134,28 @@ async def list_professionals():
 
     out = []
     for p in pros:
-        pid = p["id"]
-        all_slots = p.get("available_slots", [])
+        pid = str(p.get("id") or p.get("_id") or "")
+        if not pid:
+            continue
+        all_slots = p.get("available_slots") or []
         booked_slots = list(booked_map.get(pid, set()))
         free_slots = [s for s in all_slots if s not in booked_slots]
 
         out.append(
             ProfessionalOut(
                 id=pid,
-                full_name=p.get("full_name", "Chuyên gia"),
-                avatar_url=p.get("avatar_url", ""),
-                title=p.get("title", ""),
-                bio=p.get("bio", ""),
-                hourly_rate=p.get("hourly_rate", ""),
-                specializations=p.get("specializations", []),
-                experience_years=p.get("experience_years", 5),
-                rating=float(p.get("rating", 5.0)),
-                reviews_count=int(p.get("reviews_count", 0)),
-                is_verified=False,  # Explicit: demonstration profile, not verified
-                is_demonstration_data=True,
-                credentials=p.get("credentials", []),
+                full_name=p.get("full_name") or "Chuyên gia",
+                avatar_url=p.get("avatar_url") or "",
+                title=p.get("title") or "Chuyên gia Tham vấn Tâm lý",
+                bio=p.get("bio") or "",
+                hourly_rate=p.get("hourly_rate") or "500.000 đ / phiên",
+                specializations=p.get("specializations") or [],
+                experience_years=int(p.get("experience_years") if p.get("experience_years") is not None else 0),
+                rating=float(p.get("rating") if p.get("rating") is not None else 5.0),
+                reviews_count=int(p.get("reviews_count") if p.get("reviews_count") is not None else 0),
+                is_verified=bool(p.get("is_verified", False)),
+                is_demonstration_data=bool(p.get("is_demonstration_data", False)),
+                credentials=p.get("credentials") or [],
                 available_slots=free_slots,
                 booked_slots=booked_slots,
             )
@@ -202,6 +205,7 @@ async def book_appointment(
         "user_email": current_user.email,
         "user_name": current_user.full_name or "Người dùng",
         "professional_id": pro["id"],
+        "professional_user_id": pro.get("user_id", pro["id"]),
         "professional_name": pro["full_name"],
         "professional_title": pro["title"],
         "scheduled_time": apt_in.scheduled_time,
@@ -215,6 +219,31 @@ async def book_appointment(
 
     try:
         result = await db.appointments.insert_one(apt_doc)
+        # Ensure single canonical 1-on-1 conversation for (user_id, professional_id)
+        try:
+            from app.api.v1.consultation_chat import ensure_conversation_for_appointment
+            await ensure_conversation_for_appointment(
+                db=db,
+                user_id=current_user.id,
+                professional_id=pro["id"],
+                professional_user_id=pro.get("user_id"),
+                appointment_id=str(result.inserted_id),
+                created_at=now,
+            )
+        except Exception:
+            pass
+        # Create user notification for confirmed booking
+        try:
+            await create_user_notification(
+                db=db,
+                user_id=current_user.id,
+                title="Lịch tư vấn đã được xác nhận",
+                message=f"Phiên tham vấn với {pro['title']} {pro['full_name']} vào {apt_in.scheduled_time} đã được xác nhận.",
+                notification_type="appointment",
+                link="/appointments",
+            )
+        except Exception:
+            pass  # Do not block booking flow if notification creation encounters an issue
     except pymongo_errors.DuplicateKeyError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

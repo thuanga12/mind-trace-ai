@@ -1,14 +1,130 @@
+import hashlib
+import hmac
 import random
-from datetime import datetime
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from jose import jwt
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
-from app.core.deps import get_current_user, MongoUser
+from app.core.config import settings
+from app.core.deps import get_current_user, require_vip, is_user_vip_active, MongoUser
 from app.core.mongodb import MongoDBManager
 from app.schemas.schemas import TarotReadingRequest, TarotReadingResponse, TarotSaveRequest
 
 router = APIRouter(prefix="/tarot", tags=["Tarot Self-Reflection"])
+
+DAILY_GUEST_LIMIT = 3
+GUEST_COOKIE_NAME = "mt_guest_session"
+
+try:
+    VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+except Exception:
+    VN_TZ = timezone(timedelta(hours=7))
+
+
+def get_vn_now(now_utc: Optional[datetime] = None) -> datetime:
+    """Return current server time in Asia/Ho_Chi_Minh timezone."""
+    if now_utc is None:
+        return datetime.now(VN_TZ)
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+    return now_utc.astimezone(VN_TZ)
+
+
+def get_vn_date_str(now_utc: Optional[datetime] = None) -> str:
+    """Return YYYY-MM-DD in Asia/Ho_Chi_Minh timezone."""
+    return get_vn_now(now_utc).strftime("%Y-%m-%d")
+
+
+def get_vn_next_reset_iso(now_utc: Optional[datetime] = None) -> str:
+    """Return ISO timestamp of next midnight in Asia/Ho_Chi_Minh."""
+    vn_now = get_vn_now(now_utc)
+    next_midnight = (vn_now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return next_midnight.isoformat()
+
+
+def _sign_guest_session_id(raw_id: str) -> str:
+    sig = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        raw_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:24]
+    return f"{raw_id}.{sig}"
+
+
+def _verify_guest_cookie(cookie_value: Optional[str]) -> Optional[str]:
+    if not cookie_value or "." not in cookie_value:
+        return None
+    parts = cookie_value.rsplit(".", 1)
+    if len(parts) != 2:
+        return None
+    raw_id, sig = parts
+    if not raw_id or len(raw_id) < 12 or len(raw_id) > 80:
+        return None
+    expected = _sign_guest_session_id(raw_id).rsplit(".", 1)[1]
+    if hmac.compare_digest(sig, expected):
+        return raw_id
+    return None
+
+
+def _get_or_issue_guest_session(request: Request, response: Response) -> str:
+    """Read signed HttpOnly guest session cookie or issue a new one."""
+    existing = _verify_guest_cookie(request.cookies.get(GUEST_COOKIE_NAME))
+    if existing:
+        return existing
+    new_raw = secrets.token_urlsafe(24)
+    signed = _sign_guest_session_id(new_raw)
+    response.set_cookie(
+        key=GUEST_COOKIE_NAME,
+        value=signed,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 365,
+        path="/",
+    )
+    return new_raw
+
+
+async def _get_optional_authenticated_user(request: Request) -> Optional[Dict[str, Any]]:
+    """Non-failing auth check to see if caller is already logged in."""
+    token: Optional[str] = None
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+    elif request.cookies.get("access_token"):
+        cookie_tok = request.cookies.get("access_token", "")
+        token = cookie_tok[7:].strip() if cookie_tok.startswith("Bearer ") else cookie_tok.strip()
+
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id = payload.get("sub")
+        if not user_id:
+            return None
+        db = MongoDBManager.get_db()
+        conds: List[Dict[str, Any]] = [{"_id": user_id}]
+        try:
+            conds.append({"_id": ObjectId(user_id)})
+        except Exception:
+            pass
+        user_doc = await db.users.find_one({"$or": conds})
+        if user_doc and user_doc.get("is_active", True):
+            return {
+                "id": str(user_doc["_id"]),
+                "is_vip": is_user_vip_active(
+                    bool(user_doc.get("is_vip", False)),
+                    user_doc.get("vip_expires_at"),
+                ),
+            }
+    except Exception:
+        return None
+    return None
 
 TAROT_DECK = [
     {
@@ -52,6 +168,46 @@ TAROT_DECK = [
         "image_url": "https://images.unsplash.com/photo-1534447677768-be436bb09401?w=300&auto=format&fit=crop&q=80",
     },
     {
+        "id": 4,
+        "name_en": "The Emperor",
+        "name_vi": "Hoàng Đế (The Emperor)",
+        "element": "Lửa",
+        "keywords": ["Cấu trúc", "Kỷ luật", "Vững chãi", "Tự chủ"],
+        "meaning_upright": "Hoàng Đế mang năng lượng của trật tự, ranh giới lành mạnh và sự kiên định. Khi thiết lập được nhịp sống rõ ràng, bạn sẽ cảm thấy an toàn và chủ động hơn trước biến động.",
+        "reflection_prompt": "Ranh giới hoặc thói quen kỷ luật nào đang cần được thiết lập để bảo vệ sự bình yên của bạn?",
+        "image_url": "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=300&auto=format&fit=crop&q=80",
+    },
+    {
+        "id": 6,
+        "name_en": "The Lovers",
+        "name_vi": "Đôi Tình Nhân (The Lovers)",
+        "element": "Không khí",
+        "keywords": ["Sự hài hòa", "Lựa chọn từ trái tim", "Kết nối chân thành", "Giá trị cốt lõi"],
+        "meaning_upright": "Lá bài không chỉ nói về tình yêu đôi lứa mà còn là sự đồng điệu giữa lời nói, hành động và giá trị sâu thẳm bên trong bạn khi đứng trước một lựa chọn quan trọng.",
+        "reflection_prompt": "Lựa chọn hiện tại của bạn đang xuất phát từ giá trị thật của chính mình hay từ kỳ vọng của người khác?",
+        "image_url": "https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=300&auto=format&fit=crop&q=80",
+    },
+    {
+        "id": 7,
+        "name_en": "The Chariot",
+        "name_vi": "Cỗ Xe Chiến Thắng (The Chariot)",
+        "element": "Nước",
+        "keywords": ["Tiến về phía trước", "Quyết tâm", "Điều hướng cảm xúc", "Vượt chướng ngại"],
+        "meaning_upright": "Bạn có khả năng dung hòa những luồng cảm xúc trái ngược để tiếp tục tiến bước. Sự tập trung và kiên trì sẽ giúp bạn làm chủ hướng đi của mình.",
+        "reflection_prompt": "Mục tiêu nào xứng đáng để bạn dồn toàn tâm lực trong giai đoạn sắp tới?",
+        "image_url": "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=300&auto=format&fit=crop&q=80",
+    },
+    {
+        "id": 8,
+        "name_en": "Strength",
+        "name_vi": "Sức Mạnh Nội Tâm (Strength)",
+        "element": "Lửa",
+        "keywords": ["Lòng can đảm dịu dàng", "Kiên nhẫn", "Tự trắc ẩn", "Bản lĩnh"],
+        "meaning_upright": "Sức mạnh thực sự không đến từ sự cứng nhắc hay áp đặt, mà từ khả năng ôm ấp những phần dễ tổn thương của bản thân với lòng kiên nhẫn và sự điềm tĩnh.",
+        "reflection_prompt": "Trong thử thách gần đây, sự kiên nhẫn và dịu dàng đã giúp bạn vượt qua như thế nào?",
+        "image_url": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=300&auto=format&fit=crop&q=80",
+    },
+    {
         "id": 9,
         "name_en": "The Hermit",
         "name_vi": "Ẩn Sĩ (The Hermit)",
@@ -60,6 +216,26 @@ TAROT_DECK = [
         "meaning_upright": "Một giai đoạn rút lui có ý thức khỏi những ồn ào thế sự để nhìn sâu vào tâm thức của chính mình. Ngọn đèn của ẩn sĩ chiếu sáng từng bước chân trong sự thật.",
         "reflection_prompt": "Khi ở một mình trong không gian yên tĩnh, điều gì thực sự làm trái tim bạn thổn thức?",
         "image_url": "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=300&auto=format&fit=crop&q=80",
+    },
+    {
+        "id": 10,
+        "name_en": "Wheel of Fortune",
+        "name_vi": "Bánh Xe Vận Mệnh (Wheel of Fortune)",
+        "element": "Lửa",
+        "keywords": ["Chu kỳ đổi thay", "Bước ngoặt", "Linh hoạt", "Cơ hội mới"],
+        "meaning_upright": "Mọi giai đoạn đều vận động theo chu kỳ. Khi biết chấp nhận sự thay đổi với tâm thế cởi mở, bạn sẽ nhận ra những cơ hội mới đang mở ra từ chính chuyển động đó.",
+        "reflection_prompt": "Sự thay đổi nào trong cuộc sống hiện tại đang mời gọi bạn thích nghi theo một cách nhẹ nhàng hơn?",
+        "image_url": "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=300&auto=format&fit=crop&q=80",
+    },
+    {
+        "id": 11,
+        "name_en": "Justice",
+        "name_vi": "Công Lý & Cân Bằng (Justice)",
+        "element": "Không khí",
+        "keywords": ["Sự trung thực", "Cân bằng", "Nhân quả", "Sáng suốt"],
+        "meaning_upright": "Lá bài khuyến khích cái nhìn khách quan, công bằng với cả bản thân và người khác. Sự rõ ràng đến từ việc dám nhìn thẳng vào sự thật và chịu trách nhiệm cho lựa chọn của mình.",
+        "reflection_prompt": "Có điều gì trong cuộc sống hiện tại đang bị mất cân bằng và cần bạn điều chỉnh lại không?",
+        "image_url": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=300&auto=format&fit=crop&q=80",
     },
     {
         "id": 17,
@@ -91,14 +267,86 @@ POSITION_LABELS = {
     ],
     "daily": ["Lá bài ngày hôm nay"],
     "single": ["Góc nhìn phản chiếu"],
+    "five": [
+        "1. Tình huống & Năng lượng hiện tại",
+        "2. Thách thức hoặc rào cản ẩn",
+        "3. Nền tảng & Nguồn lực bên trong",
+        "4. Hướng hành động gợi mở",
+        "5. Kết quả & Triển vọng tiềm năng",
+    ],
 }
+
+VIP_TOPIC_META = {
+    "love": {
+        "label": "Tình cảm & Các mối quan hệ",
+        "position_hints": [
+            "Trạng thái cảm xúc và sự kết nối hiện tại trong mối quan hệ",
+            "Nỗi lo, kỳ vọng hoặc rào cản giao tiếp đang tồn tại",
+            "Giá trị tình cảm và nhu cầu sâu thẳm bên trong bạn",
+            "Cách lắng nghe, sẻ chia hoặc thiết lập ranh giới lành mạnh",
+            "Hướng chuyển biến tiềm năng khi bạn chủ động nuôi dưỡng kết nối",
+        ],
+        "closing_question": "Trong mối quan hệ bạn đang nghĩ tới, điều chân thật nhất bạn mong được lắng nghe và thấu hiểu là gì?",
+    },
+    "career": {
+        "label": "Công việc & Định hướng sự nghiệp",
+        "position_hints": [
+            "Bức tranh hiện tại về công việc, học tập và nhịp độ của bạn",
+            "Áp lực, điểm nghẽn hoặc nỗi băn khoăn đang cản trở hiệu suất",
+            "Thế mạnh cốt lõi và kinh nghiệm bạn đã tích lũy được",
+            "Bước đi thực tế bạn có thể thử nghiệm trong thời gian gần",
+            "Triển vọng phát triển nếu bạn giữ được sự tập trung và cân bằng",
+        ],
+        "closing_question": "Một bước tiến nhỏ nhưng rõ ràng nhất bạn có thể thực hiện cho công việc trong tuần này là gì?",
+    },
+    "growth": {
+        "label": "Phát triển bản thân & Nội tâm",
+        "position_hints": [
+            "Giai đoạn trưởng thành và trạng thái nội tâm hiện tại của bạn",
+            "Thói quen cũ hoặc niềm tin giới hạn đang cần được nhận diện",
+            "Nội lực, sự kiên cường và trí tuệ sẵn có trong chính bạn",
+            "Thực hành nhỏ giúp bạn chăm sóc và nâng đỡ bản thân mỗi ngày",
+            "Phiên bản vững vàng và cởi mở hơn mà bạn đang hướng tới",
+        ],
+        "closing_question": "Nếu nhìn lại hành trình vừa qua bằng sự bao dung, bạn muốn ghi nhận bản thân vì điều gì nhất?",
+    },
+}
+
+
+def _build_five_card_synthesis(cards: List[Dict[str, Any]], topic_key: str, question: Optional[str]) -> str:
+    topic_label = VIP_TOPIC_META[topic_key]["label"]
+    elements = [c.get("element", "Không khí") for c in cards]
+    dominant_element = max(set(elements), key=elements.count)
+    element_notes = {
+        "Lửa": "Năng lượng Lửa nổi bật cho thấy động lực hành động, nhiệt huyết và khát khao tạo bước chuyển rõ rệt.",
+        "Nước": "Năng lượng Nước nổi bật nhấn mạnh vai trò của cảm xúc, sự đồng cảm và việc lắng nghe trực giác nội tâm.",
+        "Không khí": "Năng lượng Không khí nổi bật gợi mở sự sáng suốt, đối thoại cởi mở và cách nhìn khách quan trước quyết định.",
+        "Đất": "Năng lượng Đất nổi bật hướng bạn về tính thực tế, sự kiên nhẫn và việc xây dựng nền tảng bền vững từng bước.",
+    }
+
+    c1, c2, c3, c4, c5 = cards
+    q_intro = f'Liên hệ với băn khoăn của bạn ("{question}"), ' if question else ""
+
+    return (
+        f"{q_intro}Trải bài 5 lá cho chủ đề {topic_label} mở ra một mạch chiêm nghiệm liền mạch: "
+        f"bắt đầu từ trạng thái của {c1['name_vi']} ở hiện tại, đối diện với thách thức mang sắc thái {c2['name_vi']}. "
+        f"Điểm tựa quan trọng nhất nằm ở nguồn lực nội tại từ {c3['name_vi']}, giúp bạn chuyển hóa góc nhìn và tiến tới "
+        f"hướng hành động gợi mở bởi {c4['name_vi']}. Khi kết nối cả bốn mảnh ghép này, lá {c5['name_vi']} ở vị trí cuối "
+        f"phản chiếu triển vọng về {', '.join(c5['keywords'][:2]).lower()}. "
+        f"{element_notes.get(dominant_element, '')}"
+    )
 
 
 @router.post("/reading", response_model=TarotReadingResponse)
 def draw_reading(req: TarotReadingRequest):
-    """Draw 1 or 3 distinct Tarot cards for self-reflection and personal inquiry."""
+    """Draw 1 or 3 distinct Tarot cards for free self-reflection and personal inquiry."""
+    if req.reading_type == "five":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Trải bài chuyên sâu 5 lá là tính năng VIP. Vui lòng sử dụng gói VIP tại /vip.",
+        )
+
     num_cards = 3 if req.reading_type == "three" else 1
-    # Sample distinct cards from deck
     selected_cards = random.sample(TAROT_DECK, num_cards)
 
     labels = POSITION_LABELS.get(req.reading_type, ["Góc nhìn phản chiếu"])
@@ -122,6 +370,52 @@ def draw_reading(req: TarotReadingRequest):
         reflection_guidance="Bạn có thể dùng thông điệp của lá bài như một lời gợi mở để suy nghĩ về cảm xúc và lựa chọn của mình.",
         disclaimer="Nội dung Tarot mang tính chất giải trí và gợi mở chiêm nghiệm cá nhân, KHÔNG PHẢI là chẩn đoán y khoa hay tiên tri.",
         created_at=now,
+        is_premium=False,
+    )
+
+
+@router.post("/vip-reading", response_model=TarotReadingResponse)
+async def draw_vip_five_card_reading(
+    req: TarotReadingRequest,
+    current_user: MongoUser = Depends(require_vip),
+):
+    """VIP-only 5-card distinct deep spread by topic with synthesis and reflection prompt."""
+    topic_key = (req.topic or "growth").strip().lower()
+    if topic_key not in VIP_TOPIC_META:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chủ đề không hợp lệ. Vui lòng chọn: love (Tình cảm), career (Công việc), hoặc growth (Phát triển bản thân).",
+        )
+
+    topic_meta = VIP_TOPIC_META[topic_key]
+    selected_cards = random.sample(TAROT_DECK, 5)
+    labels = POSITION_LABELS["five"]
+
+    cards_with_position = []
+    for idx, c in enumerate(selected_cards):
+        cards_with_position.append({
+            **c,
+            "position": labels[idx],
+            "position_meaning": topic_meta["position_hints"][idx],
+        })
+
+    synthesis = _build_five_card_synthesis(cards_with_position, topic_key, req.question)
+    reading_id = str(ObjectId())
+    now = datetime.utcnow()
+
+    return TarotReadingResponse(
+        id=reading_id,
+        reading_type="five",
+        question=req.question,
+        topic=topic_key,
+        topic_label_vi=topic_meta["label"],
+        cards=cards_with_position,
+        synthesis=synthesis,
+        advanced_interpretation=synthesis,
+        reflection_guidance=topic_meta["closing_question"],
+        disclaimer="Trải bài Tarot chuyên sâu mang tính chất giải trí và gợi mở tự suy ngẫm, hoàn toàn độc lập với điểm sàng lọc tâm lý và KHÔNG PHẢI chẩn đoán y khoa.",
+        created_at=now,
+        is_premium=True,
     )
 
 
@@ -131,14 +425,26 @@ async def save_tarot_reading(
     current_user: MongoUser = Depends(get_current_user),
 ):
     """Save Tarot reading to MongoDB Atlas for the authenticated user."""
+    if req.reading_type == "five" and not is_user_vip_active(current_user.raw_is_vip, current_user.vip_expires_at):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ thành viên VIP mới có thể lưu trải bài chuyên sâu 5 lá.",
+        )
+
     db = MongoDBManager.get_db()
     now = datetime.utcnow()
+    synthesis_text = req.synthesis or req.advanced_interpretation
 
     doc = {
         "user_id": current_user.id,
         "reading_type": req.reading_type,
         "question": req.question,
+        "topic": req.topic,
+        "topic_label_vi": VIP_TOPIC_META.get(req.topic or "", {}).get("label") if req.topic else None,
         "cards": req.cards,
+        "synthesis": synthesis_text,
+        "advanced_interpretation": synthesis_text,
+        "is_premium": req.reading_type == "five",
         "reflection_guidance": req.reflection_guidance or "Bạn có thể dùng thông điệp của lá bài như một lời gợi mở để suy nghĩ về cảm xúc và lựa chọn của mình.",
         "disclaimer": "Nội dung Tarot mang tính chất giải trí và gợi mở chiêm nghiệm cá nhân, KHÔNG PHẢI là chẩn đoán y khoa hay tiên tri.",
         "created_at": now,
@@ -169,10 +475,169 @@ async def get_tarot_history(
                 id=str(d["_id"]),
                 reading_type=d.get("reading_type", "single"),
                 question=d.get("question"),
+                topic=d.get("topic"),
+                topic_label_vi=d.get("topic_label_vi"),
                 cards=d.get("cards", []),
+                synthesis=d.get("synthesis") or d.get("advanced_interpretation"),
+                advanced_interpretation=d.get("advanced_interpretation") or d.get("synthesis"),
+                is_premium=bool(d.get("is_premium", d.get("reading_type") == "five")),
                 reflection_guidance=d.get("reflection_guidance", ""),
                 disclaimer=d.get("disclaimer", ""),
                 created_at=d.get("created_at", datetime.utcnow()),
             )
         )
     return out
+
+
+# ============================================================
+# ANONYMOUS GUEST DAILY 1-CARD TAROT (PUBLIC, SERVER-TRACKED)
+# ============================================================
+
+DAILY_TAROT_DISCLAIMER = (
+    "Thông điệp Tarot chỉ mang tính chất chiêm nghiệm cá nhân và thư giãn tinh thần, "
+    "KHÔNG PHẢI công cụ chẩn đoán, đánh giá bệnh tâm lý hay thay thế tư vấn y khoa."
+)
+
+
+@router.get("/daily/status")
+async def get_daily_tarot_status(request: Request, response: Response):
+    """Return server-authoritative daily Tarot draw quota in Asia/Ho_Chi_Minh timezone."""
+    today_vn = get_vn_date_str()
+    reset_at = get_vn_next_reset_iso()
+    auth_user = await _get_optional_authenticated_user(request)
+
+    if auth_user is not None:
+        return {
+            "is_authenticated": True,
+            "is_vip": auth_user["is_vip"],
+            "daily_limit": None,
+            "draws_used": 0,
+            "remaining_draws": None,
+            "date_vn": today_vn,
+            "timezone": "Asia/Ho_Chi_Minh",
+            "reset_at": reset_at,
+            "last_card": None,
+            "disclaimer": DAILY_TAROT_DISCLAIMER,
+        }
+
+    session_id = _get_or_issue_guest_session(request, response)
+    db = MongoDBManager.get_db()
+    usage = await db.guest_tarot_usage.find_one({"session_id": session_id, "date_vn": today_vn})
+
+    draws_used = int(usage.get("draws_used", 0)) if usage else 0
+    remaining = max(0, DAILY_GUEST_LIMIT - draws_used)
+    cards_drawn = usage.get("cards_drawn", []) if usage else []
+    last_card = cards_drawn[-1] if cards_drawn else None
+
+    return {
+        "is_authenticated": False,
+        "is_vip": False,
+        "daily_limit": DAILY_GUEST_LIMIT,
+        "draws_used": draws_used,
+        "remaining_draws": remaining,
+        "date_vn": today_vn,
+        "timezone": "Asia/Ho_Chi_Minh",
+        "reset_at": reset_at,
+        "last_card": last_card,
+        "disclaimer": DAILY_TAROT_DISCLAIMER,
+    }
+
+
+@router.post("/daily/draw")
+async def draw_daily_guest_tarot(request: Request, response: Response):
+    """Draw 1 daily Tarot card.
+    - Guests: strictly limited to 3 draws/day (Asia/Ho_Chi_Minh), enforced atomically in MongoDB via HttpOnly guest session.
+    - Authenticated users: unlimited daily 1-card reflection draws.
+    """
+    today_vn = get_vn_date_str()
+    reset_at = get_vn_next_reset_iso()
+    now_utc = datetime.utcnow()
+    auth_user = await _get_optional_authenticated_user(request)
+
+    chosen = random.choice(TAROT_DECK)
+    drawn_card = {
+        **chosen,
+        "position": "Thông điệp Tarot hôm nay",
+        "drawn_at": now_utc.isoformat(),
+    }
+
+    if auth_user is not None:
+        return {
+            "card": drawn_card,
+            "is_authenticated": True,
+            "is_vip": auth_user["is_vip"],
+            "daily_limit": None,
+            "draws_used": 0,
+            "remaining_draws": None,
+            "date_vn": today_vn,
+            "timezone": "Asia/Ho_Chi_Minh",
+            "reset_at": reset_at,
+            "disclaimer": DAILY_TAROT_DISCLAIMER,
+        }
+
+    session_id = _get_or_issue_guest_session(request, response)
+    db = MongoDBManager.get_db()
+
+    # Step 1: Ensure today's usage document exists safely under concurrency
+    try:
+        await db.guest_tarot_usage.update_one(
+            {"session_id": session_id, "date_vn": today_vn},
+            {
+                "$setOnInsert": {
+                    "session_id": session_id,
+                    "date_vn": today_vn,
+                    "draws_used": 0,
+                    "cards_drawn": [],
+                    "created_at": now_utc,
+                }
+            },
+            upsert=True,
+        )
+    except DuplicateKeyError:
+        pass
+
+    # Step 2: Atomically increment only when draws_used < DAILY_GUEST_LIMIT (3)
+    updated = await db.guest_tarot_usage.find_one_and_update(
+        {
+            "session_id": session_id,
+            "date_vn": today_vn,
+            "draws_used": {"$lt": DAILY_GUEST_LIMIT},
+        },
+        {
+            "$inc": {"draws_used": 1},
+            "$push": {"cards_drawn": drawn_card},
+            "$set": {"updated_at": now_utc},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "DAILY_LIMIT_REACHED",
+                "message": "Bạn đã sử dụng hết 3 lượt rút Tarot miễn phí hôm nay. Đăng nhập hoặc tạo tài khoản miễn phí để tiếp tục khám phá!",
+                "daily_limit": DAILY_GUEST_LIMIT,
+                "draws_used": DAILY_GUEST_LIMIT,
+                "remaining_draws": 0,
+                "date_vn": today_vn,
+                "timezone": "Asia/Ho_Chi_Minh",
+                "reset_at": reset_at,
+            },
+        )
+
+    draws_used = int(updated.get("draws_used", 1))
+    remaining = max(0, DAILY_GUEST_LIMIT - draws_used)
+
+    return {
+        "card": drawn_card,
+        "is_authenticated": False,
+        "is_vip": False,
+        "daily_limit": DAILY_GUEST_LIMIT,
+        "draws_used": draws_used,
+        "remaining_draws": remaining,
+        "date_vn": today_vn,
+        "timezone": "Asia/Ho_Chi_Minh",
+        "reset_at": reset_at,
+        "disclaimer": DAILY_TAROT_DISCLAIMER,
+    }

@@ -5,9 +5,62 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
   isVerified?: boolean;
+  isVip?: boolean;
+  vipStatus?: string;
+  vipExpiresAt?: string | null;
   createdAt: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  avatar_url?: string | null;
+  birth_date?: string | null;
+  address?: string | null;
+  role: UserRole;
+  is_verified: boolean;
+  is_vip: boolean;
+  vip_status: string;
+  vip_expires_at?: string | null;
+  created_at?: string;
+}
+
+export interface VipStatus {
+  plan: "FREE" | "VIP";
+  status: "inactive" | "active" | "expired" | "cancelled";
+  is_vip: boolean;
+  is_expired: boolean;
+  days_remaining: number;
+  started_at?: string | null;
+  expires_at?: string | null;
+  vip_expires_at?: string | null;
+  plan_code: string;
+  plan_name: string;
+  plan_price: number;
+  plan_currency: string;
+  plan_duration_days: number;
+  is_demo_price: boolean;
+  payment_provider: string;
+  payment_simulation_enabled: boolean;
+  benefits: string[];
+}
+
+export interface VipOrder {
+  id: string;
+  order_code: string;
+  plan_code: string;
+  plan_name: string;
+  amount: number;
+  currency: string;
+  duration_days: number;
+  status: string;
+  payment_mode: string;
+  is_demo_price: boolean;
+  created_at: string;
+  paid_at?: string | null;
 }
 
 export interface AuthState {
@@ -59,7 +112,7 @@ export interface QuestionnaireQuestion {
 
 export interface Questionnaire {
   id: string;
-  code: "PHQ-9" | "GAD-7" | "PSS-10";
+  code: "PHQ-4" | "PHQ-9" | "GAD-7" | "DASS21-STRESS" | "PSS-10";
   title: string;
   description: string;
   disclaimer: string;
@@ -73,15 +126,27 @@ export interface ScreeningResult {
   id: string;
   questionnaireCode: string;
   questionnaireTitle: string;
-  score: number;
+  score: number | null;
   maxScore: number;
-  severityLevel: "minimal" | "mild" | "moderate" | "moderately_severe" | "severe";
+  severityLevel: "minimal" | "normal" | "mild" | "moderate" | "moderately_severe" | "severe" | "extremely_severe" | null;
   severityLabelVi: string;
   interpretationVi: string;
   recommendationsVi: string[];
   isCrisisSignal: boolean;
   isMock?: boolean;
   is_mock?: boolean;
+  questionnaireVersion?: string;
+  scoringVersion?: string;
+  completionStatus?: "completed" | "incomplete";
+  recallPeriod?: string;
+  isDraftInstrument?: boolean;
+  rawScore?: number;
+  convertedScore?: number;
+  phq2Score?: number;
+  gad2Score?: number;
+  phq4Score?: number;
+  recommendPhq9?: boolean;
+  recommendGad7?: boolean;
   createdAt: string;
 }
 
@@ -108,6 +173,16 @@ export interface CommunityComment {
   likesCount: number;
 }
 
+export interface CommunityImage {
+  public_id: string;
+  url: string;
+  width?: number | null;
+  height?: number | null;
+  format?: string | null;
+  bytes?: number | null;
+  delivery_type?: string;
+}
+
 export interface CommunityPost {
   id: string;
   authorId: string;
@@ -117,6 +192,11 @@ export interface CommunityPost {
   title: string;
   content: string;
   tags: string[];
+  images?: CommunityImage[];
+  status?: "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
   likesCount: number;
   commentsCount: number;
   isLikedByUser?: boolean;
@@ -217,4 +297,22 @@ export interface DashboardOverview {
     color: string;
   }[];
 }
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string;
+  notification_type: "reminder" | "appointment" | "positive_quote" | "system" | "community" | "info" | string;
+  link?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationListResponse {
+  items: AppNotification[];
+  unread_count: number;
+  total: number;
+}
+
 

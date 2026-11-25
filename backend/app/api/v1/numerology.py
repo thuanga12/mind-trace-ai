@@ -1,15 +1,17 @@
-from datetime import datetime
+from datetime import datetime, date
 import re
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.deps import get_current_user, MongoUser
+from app.core.deps import get_current_user, require_vip, MongoUser
 from app.core.mongodb import MongoDBManager
 from app.schemas.schemas import (
     NumerologyCalculateRequest,
     NumerologyCalculateResponse,
     NumerologySaveRequest,
+    NumerologyAdvancedRequest,
+    NumerologyAdvancedResponse,
 )
 
 router = APIRouter(prefix="/numerology", tags=["Numerology Self-Exploration"])
@@ -89,9 +91,37 @@ NUMEROLOGY_PROFILES = {
     },
 }
 
+BIRTH_DAY_MEANINGS = {
+    1: "Số ngày sinh 1 cho thấy tố chất chủ động, tư duy độc lập và khả năng tự tạo động lực trong công việc lẫn cuộc sống.",
+    2: "Số ngày sinh 2 phản ánh sự tinh tế trong giao tiếp, khả năng thấu hiểu cảm xúc người khác và tạo sự êm ấm trong tập thể.",
+    3: "Số ngày sinh 3 mang nét duyên dáng trong cách diễn đạt, trí tưởng tượng sinh động và khả năng truyền năng lượng tích cực.",
+    4: "Số ngày sinh 4 nổi bật với sự bền bỉ, thực tế, biết sắp xếp công việc có hệ thống và giữ chữ tín.",
+    5: "Số ngày sinh 5 thể hiện tâm hồn ham học hỏi, linh hoạt trước biến đổi và dễ hòa nhập với nhiều môi trường mới.",
+    6: "Số ngày sinh 6 nhấn mạnh tinh thần trách nhiệm, sự chu đáo và thiên hướng chăm sóc, nâng đỡ những người xung quanh.",
+    7: "Số ngày sinh 7 thiên về chiều sâu tư duy, thích quan sát, phân tích kỹ lưỡng trước khi đưa ra kết luận.",
+    8: "Số ngày sinh 8 cho thấy khả năng quản lý nguồn lực, tư duy mục tiêu rõ ràng và sự kiên cường khi đối mặt thử thách.",
+    9: "Số ngày sinh 9 gợi lên tấm lòng rộng mở, góc nhìn bao quát và mong muốn đóng góp giá trị có ích cho cộng đồng.",
+    11: "Số ngày sinh Master 11 mang trực giác sắc bén và độ nhạy cảm cao với cảm xúc cũng như ý nghĩa sâu xa của trải nghiệm.",
+    22: "Số ngày sinh Master 22 kết hợp khả năng lập kế hoạch lớn với tinh thần thực tế để biến ý tưởng dài hạn thành kết quả cụ thể.",
+}
 
-def validate_birth_date(date_str: str) -> None:
-    """Validate birth date format YYYY-MM-DD and realistic ranges."""
+PERSONAL_YEAR_MEANINGS = {
+    1: "Năm cá nhân số 1 là chu kỳ khởi đầu mới: thích hợp gieo hạt cho mục tiêu mới, thử hướng đi chủ động và định hình lại ưu tiên cá nhân.",
+    2: "Năm cá nhân số 2 đề cao sự kiên nhẫn, lắng nghe, hợp tác và chăm chút chất lượng các mối quan hệ thay vì vội vàng bứt phá.",
+    3: "Năm cá nhân số 3 khuyến khích bạn thể hiện bản thân, sáng tạo, mở rộng giao lưu và tìm lại niềm vui nhẹ nhàng trong đời sống.",
+    4: "Năm cá nhân số 4 tập trung củng cố nền tảng: xây dựng thói quen kỷ luật, sắp xếp lại công việc, sức khỏe và tài chính bền vững.",
+    5: "Năm cá nhân số 5 mang hơi thở đổi mới và chuyển dịch: cởi mở với trải nghiệm mới nhưng vẫn giữ điểm neo cân bằng cho bản thân.",
+    6: "Năm cá nhân số 6 hướng sự chú ý về gia đình, trách nhiệm yêu thương và nghệ thuật chăm sóc chính mình song hành với người thân.",
+    7: "Năm cá nhân số 7 là khoảng lặng chiêm nghiệm, học sâu, tái tạo năng lượng nội tâm và nhìn rõ hơn điều thực sự quan trọng với bạn.",
+    8: "Năm cá nhân số 8 nhấn mạnh sự chủ động, thu hoạch thành quả từ nỗ lực trước đó và rèn luyện bản lĩnh quản trị thời gian, nguồn lực.",
+    9: "Năm cá nhân số 9 là giai đoạn khép lại một vòng chu kỳ: thanh lọc điều đã cũ, tha thứ, biết ơn bài học và chuẩn bị cho chương mới.",
+    11: "Năm cá nhân Master 11 là năm trực giác và nhận thức nội tâm nhạy bén; nên dành thời gian tĩnh lặng để lắng nghe định hướng thật của mình.",
+    22: "Năm cá nhân Master 22 mang năng lượng xây dựng dự án dài hạn vững chắc, đòi hỏi sự kiên trì từng bước nhỏ và quản lý căng thẳng tốt.",
+}
+
+
+def validate_birth_date(date_str: str) -> date:
+    """Validate birth date format YYYY-MM-DD, calendar existence, >= 1900, and not in the future."""
     date_str = date_str.strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
         raise HTTPException(
@@ -99,19 +129,38 @@ def validate_birth_date(date_str: str) -> None:
             detail="Ngày sinh không hợp lệ. Vui lòng nhập đúng định dạng YYYY-MM-DD (Ví dụ: 1996-08-15).",
         )
     try:
-        parsed = datetime.strptime(date_str, "%Y-%m-%d")
+        parsed = datetime.strptime(date_str, "%Y-%m-%d").date()
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Ngày tháng năm sinh không tồn tại trên lịch (Ví dụ: kiểm tra ngày 29-31 của tháng).",
         )
 
-    current_year = datetime.utcnow().year
-    if parsed.year < 1900 or parsed.year > current_year:
+    today = date.today()
+    if parsed.year < 1900:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Năm sinh phải nằm trong khoảng từ 1900 đến {current_year}.",
+            detail=f"Năm sinh phải nằm trong khoảng từ 1900 đến {today.year}.",
         )
+    if parsed > today:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ngày sinh không được ở tương lai.",
+        )
+    return parsed
+
+
+def _reduce_number(initial_sum: int, keep_masters: Tuple[int, ...] = (11, 22, 33)) -> Tuple[int, List[str]]:
+    steps: List[str] = []
+    current = initial_sum
+    while current not in keep_masters and current >= 10:
+        parts = [int(c) for c in str(current)]
+        expr = " + ".join(str(p) for p in parts)
+        next_sum = sum(parts)
+        master_note = " (Con số Master)" if next_sum in keep_masters else ""
+        steps.append(f"Rút gọn: {expr} = {next_sum}{master_note}")
+        current = next_sum
+    return current, steps
 
 
 def compute_life_path_with_steps(date_str: str):
@@ -138,9 +187,43 @@ def compute_life_path_with_steps(date_str: str):
     return current, steps
 
 
+def compute_birth_day_with_steps(parsed: date) -> Tuple[int, List[str]]:
+    """Compute Birth Day Number from day of month (keeping 11 and 22 as master numbers)."""
+    day_val = parsed.day
+    steps = [f"Ngày sinh dương lịch là ngày {day_val}."]
+    if day_val in (11, 22):
+        steps.append(f"Giữ nguyên {day_val} (Con số Master).")
+        return day_val, steps
+    if day_val < 10:
+        steps.append(f"Kết luận: Số ngày sinh là {day_val}.")
+        return day_val, steps
+    reduced, sub_steps = _reduce_number(day_val, keep_masters=(11, 22))
+    steps.extend(sub_steps)
+    steps.append(f"Kết luận: Số ngày sinh là {reduced}.")
+    return reduced, steps
+
+
+def compute_personal_year_with_steps(parsed: date, analysis_year: int) -> Tuple[int, List[str]]:
+    """Compute Personal Year Number = reduce(day digits + month digits + analysis_year digits)."""
+    combined_str = f"{parsed.day:02d}{parsed.month:02d}{analysis_year}"
+    digits = [int(c) for c in combined_str]
+    expr = " + ".join(str(d) for d in digits)
+    initial_sum = sum(digits)
+
+    steps = [
+        f"Năm đang xét: {analysis_year} (cùng ngày sinh {parsed.day:02d}/{parsed.month:02d}).",
+        f"Bước 1: Cộng các chữ số của ngày sinh, tháng sinh và năm {analysis_year}: {expr} = {initial_sum}",
+    ]
+    reduced, sub_steps = _reduce_number(initial_sum, keep_masters=(11, 22))
+    for i, s in enumerate(sub_steps, start=2):
+        steps.append(f"Bước {i}: {s}")
+    steps.append(f"Kết luận: Năm cá nhân {analysis_year} là số {reduced}.")
+    return reduced, steps
+
+
 @router.post("/calculate", response_model=NumerologyCalculateResponse)
 def calculate_numerology(req: NumerologyCalculateRequest):
-    """Calculate Pythagorean Life Path number with explicit calculation steps."""
+    """Calculate Pythagorean Life Path number with explicit calculation steps (Free)."""
     validate_birth_date(req.birth_date)
 
     life_path, steps = compute_life_path_with_steps(req.birth_date)
@@ -156,6 +239,74 @@ def calculate_numerology(req: NumerologyCalculateRequest):
         growth_areas_vi=profile["growths"],
         reflection_questions_vi=profile["questions"],
         disclaimer="Thần số học là công cụ tự khám phá mang tính biểu trưng và giải trí, không phải là đánh giá tâm lý hay chẩn đoán y khoa dựa trên bằng chứng.",
+    )
+
+
+@router.post("/vip-report", response_model=NumerologyAdvancedResponse)
+async def calculate_numerology_vip_report(
+    req: NumerologyAdvancedRequest,
+    current_user: MongoUser = Depends(require_vip),
+):
+    """
+    VIP-only personal numerology report:
+    Life Path Number + Birth Day Number + Personal Year Number (for analysis_year / current year),
+    with explicit calculation steps and synthesis.
+    Never overwrites birth_date in user's profile.
+    """
+    parsed = validate_birth_date(req.birth_date)
+    analysis_year = req.analysis_year or date.today().year
+
+    life_path, life_path_steps = compute_life_path_with_steps(req.birth_date)
+    birth_day, birth_day_steps = compute_birth_day_with_steps(parsed)
+    personal_year, personal_year_steps = compute_personal_year_with_steps(parsed, analysis_year)
+
+    lp_profile = NUMEROLOGY_PROFILES.get(life_path, NUMEROLOGY_PROFILES[7])
+    bd_meaning = BIRTH_DAY_MEANINGS.get(birth_day, BIRTH_DAY_MEANINGS[7])
+    py_meaning = PERSONAL_YEAR_MEANINGS.get(personal_year, PERSONAL_YEAR_MEANINGS[7])
+
+    display_name = (req.full_name or current_user.full_name or "Bạn").strip()
+    synthesis = (
+        f"Báo cáo tổng hợp cho {display_name} trong năm {analysis_year}: "
+        f"Con số Đường đời {life_path} định hình xu hướng cốt lõi về {', '.join(lp_profile['strengths'][:2]).lower()}, "
+        f"trong khi Số ngày sinh {birth_day} bổ sung nét đặc trưng về cách bạn ứng xử hàng ngày. "
+        f"Bước vào Năm cá nhân số {personal_year} (năm {analysis_year}), nhịp năng lượng gợi mở bạn hãy tận dụng "
+        f"điểm mạnh sẵn có đồng thời chú ý bài học phát triển: {lp_profile['growths'][0].lower()}. "
+        f"Hãy xem đây là bản đồ gợi ý để đặt mục tiêu nhẹ nhàng và quan sát cảm xúc của chính mình."
+    )
+
+    combined_steps = (
+        ["[1. Số Đường đời]"] + life_path_steps
+        + ["[2. Số Ngày sinh]"] + birth_day_steps
+        + [f"[3. Năm cá nhân {analysis_year}]"] + personal_year_steps
+    )
+
+    reflection_questions = list(lp_profile["questions"]) + [
+        f"Trong năm {analysis_year} (Năm cá nhân số {personal_year}), ưu tiên nào sẽ giúp bạn cảm thấy bình an và tiến bộ rõ rệt nhất?",
+        f"Bạn có thể kết hợp nét nổi bật của Số ngày sinh {birth_day} vào công việc hoặc mối quan hệ hiện tại bằng cách nào?",
+    ]
+
+    return NumerologyAdvancedResponse(
+        birth_date=req.birth_date,
+        full_name=display_name,
+        life_path_number=life_path,
+        birth_day_number=birth_day,
+        personal_year_number=personal_year,
+        analysis_year=analysis_year,
+        calculation_steps=combined_steps,
+        life_path_steps=life_path_steps,
+        birth_day_steps=birth_day_steps,
+        personal_year_steps=personal_year_steps,
+        life_path_meaning_vi=lp_profile["meaning"],
+        birth_day_meaning_vi=bd_meaning,
+        personal_year_meaning_vi=py_meaning,
+        synthesis_vi=synthesis,
+        advanced_interpretation=synthesis,
+        strengths_vi=lp_profile["strengths"],
+        growth_areas_vi=lp_profile["growths"],
+        reflection_questions_vi=reflection_questions,
+        is_premium=True,
+        disclaimer="Báo cáo Thần số học cá nhân chỉ phục vụ mục đích giải trí và tự suy ngẫm, hoàn toàn độc lập với điểm sàng lọc tâm lý và KHÔNG PHẢI chẩn đoán y khoa.",
+        created_at=datetime.utcnow(),
     )
 
 

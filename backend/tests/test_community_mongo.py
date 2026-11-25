@@ -54,7 +54,7 @@ async def test_community_e2e_atlas_flow():
         token_b = res_login_b.json()["access_token"]
         headers_b = {"Authorization": f"Bearer {token_b}"}
 
-        # 1. User A creates a post
+        # 1. User A creates a post -> defaults to PENDING
         post_data = {
             "title": f"Chia sẻ về vượt qua áp lực deadline {ts}",
             "content": "Hôm nay mình đã tìm được cách chia nhỏ mục tiêu và cảm thấy dễ thở hơn nhiều.",
@@ -68,8 +68,23 @@ async def test_community_e2e_atlas_flow():
         assert post_obj["title"] == post_data["title"]
         assert post_obj["author_name"] == "Nguyen Van A"
         assert post_obj["is_anonymous"] is False
+        assert post_obj["status"] == "PENDING"
 
-        # 2. User B gets posts list and verifies User A's post is at the top
+        # 1b. Admin approves the post so it appears in public feed
+        res_admin = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@mindtrace.ai", "password": "Admin@MindTrace2026!"},
+        )
+        assert res_admin.status_code == 200
+        admin_headers = {"Authorization": f"Bearer {res_admin.json()['access_token']}"}
+        res_approve = await client.patch(
+            f"/api/v1/admin/moderation/posts/{post_id}/review",
+            json={"action": "APPROVE"},
+            headers=admin_headers,
+        )
+        assert res_approve.status_code == 200, res_approve.text
+
+        # 2. User B gets posts list and verifies User A's approved post is at the top
         res_list = await client.get("/api/v1/community/posts?limit=10", headers=headers_b)
         assert res_list.status_code == 200
         posts = res_list.json()

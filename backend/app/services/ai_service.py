@@ -1,13 +1,43 @@
+import asyncio
 import json
 import logging
 import re
 from typing import Dict, Any, List, Optional
 import httpx
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 
 from app.core.config import settings
 from app.services.crisis_service import CrisisService
 
 logger = logging.getLogger(__name__)
+
+MAX_CHAT_INPUT_CHARS = 2000
+MAX_CONTEXT_TURNS = 16
+MAX_OUTPUT_TOKENS = 1024
+
+COMPANION_SYSTEM_INSTRUCTION = (
+    "Bạn là Trợ lý AI Tâm sự của Mind Trace AI, giao tiếp bằng tiếng Việt tự nhiên, ấm áp, đồng cảm và không phán xét.\n"
+    "Nguyên tắc bắt buộc về an toàn sức khỏe tinh thần:\n"
+    "1. Giúp người dùng chia sẻ, gọi tên cảm xúc và tự nhìn nhận suy nghĩ một cách nhẹ nhàng, tôn trọng.\n"
+    "2. KHÔNG BAO GIỜ tự nhận mình là bác sĩ, bác sĩ tâm thần, nhà trị liệu hay chuyên gia tâm lý.\n"
+    "3. KHÔNG BAO GIỜ chẩn đoán trầm cảm, rối loạn lo âu hay bất kỳ bệnh lý tâm thần nào từ cuộc trò chuyện.\n"
+    "4. KHÔNG khẳng định chính xác mức độ stress, trầm cảm hay tình trạng y khoa chỉ dựa trên ngôn ngữ.\n"
+    "5. Nếu người dùng thể hiện dấu hiệu khủng hoảng nặng hoặc ý định tự gây hại, hãy bày tỏ sự quan tâm chân thành, "
+    "nhắc rõ bạn là AI không thay thế can thiệp y tế khẩn cấp và khuyến khích họ liên hệ ngay người thân, cơ sở y tế gần nhất "
+    "hoặc dịch vụ cấp cứu địa phương (không bịa đặt số đường dây nóng chưa được xác minh).\n"
+    "6. Giữ câu trả lời súc tích, rõ ràng, gần gũi (thường 2–4 đoạn ngắn), đặt tối đa 1 câu hỏi gợi mở nhẹ nhàng nếu phù hợp."
+)
+
+
+class AIServiceError(Exception):
+    """Structured error raised when external Gemini API fails. Never silently falls back to mock."""
+
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
 
 
 def _clean_json_text(text: str) -> str:
@@ -21,76 +51,207 @@ def _clean_json_text(text: str) -> str:
 
 class AIService:
     @classmethod
-    def analyze_emotion(cls, text: str) -> Dict[str, Any]:
-        """
-        Analyze Vietnamese text for sentiment, emotions, topics, and stress signals.
-        Uses external LLM if credentials are configured; otherwise uses explicitly labeled mock mode.
-        """
-        if settings.AI_PROVIDER != "mock":
-            if not settings.AI_API_KEY:
-                logger.warning("AI_PROVIDER được đặt nhưng AI_API_KEY còn trống trong backend/.env.")
-                raise ValueError("AI_PROVIDER yêu cầu cấu hình AI_API_KEY trong file backend/.env.")
-
-            try:
-                result = cls._call_external_llm_for_analysis(text)
-                result["is_mock"] = False
-                return result
-            except Exception as e:
-                # Mask potential credentials from error string
-                err_msg = str(e)
-                if settings.AI_API_KEY and settings.AI_API_KEY in err_msg:
-                    err_msg = err_msg.replace(settings.AI_API_KEY, "[REDACTED_API_KEY]")
-                logger.error(f"External LLM call failed: {err_msg}")
-                raise RuntimeError(f"Lỗi gọi dịch vụ AI ({settings.AI_PROVIDER}): {err_msg}")
-
-        # Explicit Mock Mode
-        return cls._generate_mock_analysis(text)
+    def get_active_gemini_model(cls) -> str:
+        return (settings.GEMINI_MODEL or "gemini-2.5-flash").strip()
 
     @classmethod
-    def chat_companion(
-        cls, message: str, conversation_history: Optional[List[Dict[str, str]]] = None
+    async def chat_companion_async(
+        cls,
+        message: str,
+        conversation_history: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
         """
-        Conversational chat for Mind Trace AI Companion with safety workflow.
+        Real multi-turn conversational chat using official `google-genai` async SDK.
+        - Runs crisis safety detection first.
+        - Never falls back to mock responses when Gemini fails.
+        - Never logs API keys, user messages, or prompt contents.
         """
-        # Step 1: Explicit Crisis Signal Detection
-        is_crisis, contacts = CrisisService.detect_crisis_signal(message)
+        clean_message = (message or "").strip()
+        if not clean_message:
+            raise AIServiceError(400, "Nội dung tin nhắn không được để trống.")
+        if len(clean_message) > MAX_CHAT_INPUT_CHARS:
+            raise AIServiceError(
+                400,
+                f"Tin nhắn vượt quá giới hạn tối đa {MAX_CHAT_INPUT_CHARS} ký tự.",
+            )
+
+        # Step 1: Tested Crisis Signal Detection (Safety Layer)
+        is_crisis, contacts = CrisisService.detect_crisis_signal(clean_message)
         if is_crisis:
             return {
                 "reply": (
-                    f"Mình nhận thấy bạn đang trải qua cảm giác vô cùng đau đớn và bế tắc. "
-                    f"Xin hãy nhớ rằng tính mạng và sự hiện diện của bạn vô cùng quý giá. "
-                    f"Mình là hệ thống AI hỗ trợ và không thể thay thế can thiệp y tế khẩn cấp.\n\n"
-                    f"Xin vui lòng liên hệ ngay Đường dây nóng Hỗ trợ Tâm lý Ngày Mai: "
-                    f"{contacts['phone']} hoặc Cấp cứu Y tế {contacts['emergency_phone']} "
-                    f"để có người đồng hành trực tiếp cùng bạn lúc này."
+                    "Mình nhận thấy bạn đang trải qua cảm giác vô cùng đau đớn và bế tắc. "
+                    "Xin hãy nhớ rằng sự an toàn và hiện diện của bạn rất quan trọng. "
+                    "Mình là hệ thống AI hỗ trợ trò chuyện và không thể thay thế can thiệp y tế khẩn cấp.\n\n"
+                    f"Xin hãy liên hệ ngay với người thân đáng tin cậy, cơ sở y tế gần nhất, "
+                    f"Tổng đài hỗ trợ tâm lý {contacts['phone']} hoặc Cấp cứu Y tế {contacts['emergency_phone']} "
+                    "để có người đồng hành trực tiếp cùng bạn ngay lúc này."
                 ),
                 "is_crisis_signal": True,
                 "emergency_contacts": contacts,
+                "model": "safety-protocol",
             }
 
-        # Step 2: External LLM if configured
-        if settings.AI_PROVIDER != "mock" and settings.AI_API_KEY:
-            try:
-                reply = cls._call_external_llm_for_chat(message, conversation_history)
-                return {
-                    "reply": reply,
-                    "is_crisis_signal": False,
-                }
-            except Exception as e:
-                logger.error(f"External LLM chat failed, using supportive fallback: {e}")
+        # Step 2: Validate server-side Gemini API key (read exclusively from backend/.env)
+        api_key = (settings.GEMINI_API_KEY or "").strip()
+        if not api_key:
+            logger.error("Gemini chat rejected: GEMINI_API_KEY is not configured.")
+            raise AIServiceError(
+                503,
+                "Dịch vụ Gemini AI chưa được cấu hình (thiếu GEMINI_API_KEY trên máy chủ).",
+            )
 
-        # Step 3: Mock Empathetic Vietnamese Response
-        reply = cls._generate_mock_chat_reply(message)
-        return {
-            "reply": reply,
-            "is_crisis_signal": False,
-        }
+        model_name = cls.get_active_gemini_model()
+
+        # Step 3: Build bounded, role-normalized multi-turn contents (no journal/screening data)
+        # Gemini expects alternating user/model turns starting with "user".
+        normalized_turns: List[Dict[str, str]] = []
+        if conversation_history:
+            for turn in conversation_history[-MAX_CONTEXT_TURNS:]:
+                role_raw = str(turn.get("role", "")).lower()
+                text_val = str(turn.get("content", "")).strip()
+                if not text_val:
+                    continue
+                gemini_role = "model" if role_raw in ("assistant", "model", "companion") else "user"
+                if not normalized_turns and gemini_role == "model":
+                    continue
+                bounded_text = text_val[:MAX_CHAT_INPUT_CHARS]
+                if normalized_turns and normalized_turns[-1]["role"] == gemini_role:
+                    normalized_turns[-1]["text"] = f"{normalized_turns[-1]['text']}\n{bounded_text}"
+                else:
+                    normalized_turns.append({"role": gemini_role, "text": bounded_text})
+
+        if normalized_turns and normalized_turns[-1]["role"] == "user":
+            normalized_turns[-1]["text"] = f"{normalized_turns[-1]['text']}\n{clean_message}"
+        else:
+            normalized_turns.append({"role": "user", "text": clean_message})
+
+        contents: List[genai_types.Content] = [
+            genai_types.Content(
+                role=t["role"],
+                parts=[genai_types.Part.from_text(text=t["text"])],
+            )
+            for t in normalized_turns
+        ]
+
+        # Step 4: Async call via official google-genai SDK with strict timeout
+        # Google AI Studio issues both legacy AIza... keys and new AQ.... auth keys for the Gemini Developer API.
+        # Use api_version="v1beta" so system_instruction is supported in google-genai >= 3.x.
+        try:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=genai_types.HttpOptions(api_version="v1beta"),
+            )
+            config = genai_types.GenerateContentConfig(
+                system_instruction=COMPANION_SYSTEM_INSTRUCTION,
+                temperature=0.7,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
+            response = None
+            for attempt in range(2):
+                try:
+                    response = await asyncio.wait_for(
+                        client.aio.models.generate_content(
+                            model=model_name,
+                            contents=contents,
+                            config=config,
+                        ),
+                        timeout=settings.GEMINI_TIMEOUT_SECONDS,
+                    )
+                    break
+                except genai_errors.APIError as retry_err:
+                    if getattr(retry_err, "code", None) == 503 and attempt == 0:
+                        logger.warning(
+                            "Gemini API transient 503 (status=%s); retrying once.",
+                            getattr(retry_err, "status", "UNAVAILABLE"),
+                        )
+                        await asyncio.sleep(1.5)
+                        continue
+                    raise
+
+            reply_text = (getattr(response, "text", None) or "").strip()
+            if not reply_text:
+                logger.warning("Gemini API returned empty text response (model=%s).", model_name)
+                raise AIServiceError(
+                    502,
+                    "Trợ lý AI chưa thể tạo phản hồi phù hợp lúc này. Vui lòng thử diễn đạt lại hoặc gửi lại.",
+                )
+
+            return {
+                "reply": reply_text,
+                "is_crisis_signal": False,
+                "emergency_contacts": None,
+                "model": model_name,
+            }
+        except AIServiceError:
+            raise
+        except asyncio.TimeoutError:
+            logger.error("Gemini API request timed out after %.1fs.", settings.GEMINI_TIMEOUT_SECONDS)
+            raise AIServiceError(
+                504,
+                "Kết nối tới dịch vụ Gemini AI quá thời gian chờ. Vui lòng thử gửi lại.",
+            )
+        except genai_errors.APIError as api_err:
+            code = getattr(api_err, "code", None)
+            err_status = getattr(api_err, "status", None) or "UNKNOWN"
+            # Log only safe metadata (HTTP status & API status code) — never API keys or user prompts.
+            logger.error(
+                "Gemini APIError encountered (status_code=%s, api_status=%s, model=%s).",
+                code,
+                err_status,
+                model_name,
+            )
+            if code == 429:
+                raise AIServiceError(
+                    429,
+                    "Dịch vụ Gemini AI đang tạm thời quá tải hoặc vượt hạn mức. Vui lòng thử lại sau ít phút.",
+                )
+            if code in (401, 403):
+                raise AIServiceError(
+                    502,
+                    "Khóa xác thực Gemini API không hợp lệ hoặc bị từ chối quyền truy cập.",
+                )
+            if code == 400:
+                raise AIServiceError(
+                    502,
+                    "Yêu cầu gửi tới Gemini AI không hợp lệ (kiểm tra cấu hình GEMINI_API_KEY / GEMINI_MODEL).",
+                )
+            raise AIServiceError(
+                503,
+                "Dịch vụ Gemini AI tạm thời không khả dụng. Vui lòng thử lại sau.",
+            )
+        except Exception as exc:
+            # Never log raw exception text that might contain secrets or prompt fragments
+            logger.error("Unexpected Gemini client failure (type=%s).", type(exc).__name__)
+            raise AIServiceError(
+                503,
+                "Không thể kết nối tới dịch vụ Gemini AI lúc này. Vui lòng kiểm tra mạng và thử lại.",
+            )
+
+    @classmethod
+    def analyze_emotion(cls, text: str) -> Dict[str, Any]:
+        """
+        Analyze Vietnamese text for sentiment, emotions, topics, and stress signals.
+        Preserved for /api/v1/ai/analyze-emotion.
+        """
+        if settings.AI_PROVIDER != "mock":
+            api_key = settings.AI_API_KEY or settings.GEMINI_API_KEY
+            if not api_key:
+                raise ValueError("AI_PROVIDER yêu cầu cấu hình API Key trong file backend/.env.")
+
+            try:
+                result = cls._call_external_llm_for_analysis(text, api_key)
+                result["is_mock"] = False
+                return result
+            except Exception as exc:
+                logger.error("External emotion analysis failed (type=%s).", type(exc).__name__)
+                raise RuntimeError("Lỗi gọi dịch vụ phân tích cảm xúc AI.")
+
+        return cls._generate_mock_analysis(text)
 
     @classmethod
     def _generate_mock_analysis(cls, text: str) -> Dict[str, Any]:
         text_lower = text.lower()
-
         is_negative = any(
             w in text_lower
             for w in ["mệt", "áp lực", "buồn", "chán", "lo", "sợ", "stress", "kiệt sức", "bất an"]
@@ -151,147 +312,58 @@ class AIService:
         }
 
     @classmethod
-    def _generate_mock_chat_reply(cls, message: str) -> str:
-        msg_lower = message.lower()
-        if any(w in msg_lower for w in ["mệt", "áp lực", "stress", "kiệt sức"]):
-            return (
-                "Mình rất thấu hiểu cảm giác kiệt sức bạn đang trải qua. Khi khối lượng công việc và trách nhiệm dồn dập, "
-                "cơ thể và tâm trí chúng ta rất dễ phát tín hiệu quá tải. Hôm nay bạn đã có thời gian dành riêng cho một ly trà ấm, "
-                "hoặc bước ra ngoài hít thở không khí trong lành 5 phút chưa?"
-            )
-        if any(w in msg_lower for w in ["lo", "sợ", "bồn chồn", "hồi hộp"]):
-            return (
-                "Cảm giác lo âu thường xuất hiện khi tâm trí chúng ta cố gắng dự đoán trước những điều chưa chắc đã xảy ra. "
-                "Bạn có muốn thử cùng mình bài tập thở 4-4: Hít vào chậm trong 4 giây, giữ lại 4 giây và thở ra nhẹ nhàng trong 4 giây không?"
-            )
-        return (
-            "Cảm ơn bạn đã tin tưởng chia sẻ cùng Mind Trace AI. Mình luôn ở đây để lắng nghe mà không phán xét bất kỳ điều gì. "
-            "Có điều gì cụ thể hơn đang diễn ra mà bạn muốn kể thêm cùng mình không?"
-        )
-
-    @classmethod
-    def _call_external_llm_for_analysis(cls, text: str) -> Dict[str, Any]:
-        """Call external LLM API (Google Gemini or OpenAI) to extract structured psychological emotion insights."""
+    def _call_external_llm_for_analysis(cls, text: str, api_key: str) -> Dict[str, Any]:
         provider = settings.AI_PROVIDER.lower().strip()
         system_prompt = (
-            "Bạn là chuyên gia phân tích tâm lý ngôn ngữ học của Mind Trace AI. "
-            "Hãy phân tích đoạn văn bản tiếng Việt của người dùng và trả về DUY NHẤT một chuỗi JSON chuẩn (không bọc code fence) theo cấu trúc:\n"
-            "{\n"
-            '  "sentiment": "positive" | "negative" | "neutral" | "mixed",\n'
-            '  "emotions": [{"name": "tên cảm xúc tiếng Việt (kèm tiếng Anh)", "confidence": 0.85}],\n'
-            '  "topics": ["chủ đề 1", "chủ đề 2"],\n'
-            '  "stress_signals": ["tín hiệu căng thẳng nếu có"],\n'
-            '  "summary": "Tóm tắt ngắn gọn 1-2 câu trạng thái tâm lý",\n'
-            '  "supportive_response": "Lời động viên đồng cảm mang tính nâng đỡ tinh thần và gợi ý chăm sóc bản thân",\n'
-            '  "disclaimer": "LƯU Ý: Đây là phân tích xử lý ngôn ngữ tự nhiên (NLP) hỗ trợ nhận thức cảm xúc cá nhân, KHÔNG PHẢI là chẩn đoán y khoa hay kết luận bệnh lý."\n'
-            "}"
+            "Bạn là trợ lý phân tích sắc thái ngôn ngữ của Mind Trace AI. "
+            "Hãy phân tích đoạn văn bản tiếng Việt và trả về DUY NHẤT một chuỗi JSON chuẩn theo cấu trúc:\n"
+            '{"sentiment": "positive"|"negative"|"neutral"|"mixed", '
+            '"emotions": [{"name": "tên cảm xúc", "confidence": 0.85}], '
+            '"topics": ["chủ đề"], "stress_signals": [], '
+            '"summary": "Tóm tắt ngắn", "supportive_response": "Lời động viên", '
+            '"disclaimer": "LƯU Ý: Đây là phân tích ngôn ngữ hỗ trợ tự nhận thức, KHÔNG PHẢI chẩn đoán y khoa."}'
         )
-
         user_content = f"Văn bản cần phân tích:\n\"\"\"\n{text}\n\"\"\""
 
         if provider == "gemini":
-            model = settings.AI_MODEL_NAME or "gemini-1.5-flash"
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            payload = {
-                "contents": [
-                    {
-                        "parts": [
-                            {"text": f"{system_prompt}\n\n{user_content}"}
-                        ]
-                    }
-                ],
-                "generationConfig": {
-                    "temperature": 0.2,
-                    "responseMimeType": "application/json",
-                },
-            }
-            with httpx.Client(timeout=25.0) as client:
-                res = client.post(url, params={"key": settings.AI_API_KEY}, json=payload)
-                res.raise_for_status()
-                data = res.json()
-                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-                cleaned = _clean_json_text(raw_text)
-                parsed = json.loads(cleaned)
-                parsed["is_mock"] = False
-                return parsed
+            model = settings.GEMINI_MODEL or settings.AI_MODEL_NAME or "gemini-2.5-flash"
+            client = genai.Client(
+                api_key=api_key,
+                http_options=genai_types.HttpOptions(api_version="v1beta"),
+            )
+            resp = client.models.generate_content(
+                model=model,
+                contents=f"{system_prompt}\n\n{user_content}",
+                config=genai_types.GenerateContentConfig(
+                    temperature=0.2,
+                    response_mime_type="application/json",
+                ),
+            )
+            cleaned = _clean_json_text(resp.text or "{}")
+            parsed = json.loads(cleaned)
+            parsed["is_mock"] = False
+            return parsed
 
-        elif provider == "openai":
+        if provider == "openai":
             model = settings.AI_MODEL_NAME or "gpt-4o-mini"
-            url = "https://api.openai.com/v1/chat/completions"
-            headers = {
-                "Authorization": f"Bearer {settings.AI_API_KEY}",
-                "Content-Type": "application/json",
-            }
-            payload = {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_content},
-                ],
-                "temperature": 0.2,
-                "response_format": {"type": "json_object"},
-            }
-            with httpx.Client(timeout=25.0) as client:
-                res = client.post(url, headers=headers, json=payload)
-                res.raise_for_status()
-                data = res.json()
-                raw_text = data["choices"][0]["message"]["content"]
-                cleaned = _clean_json_text(raw_text)
-                parsed = json.loads(cleaned)
-                parsed["is_mock"] = False
-                return parsed
-
-        else:
-            raise ValueError(f"Nhà cung cấp AI_PROVIDER '{provider}' chưa được hỗ trợ. Hãy chọn 'gemini', 'openai' hoặc 'mock'.")
-
-    @classmethod
-    def _call_external_llm_for_chat(cls, message: str, history: Optional[List] = None) -> str:
-        """Call external LLM for conversational companion response."""
-        provider = settings.AI_PROVIDER.lower().strip()
-        system_instruction = (
-            "Bạn là Mind Trace AI Companion - người bạn đồng hành tinh thần thấu cảm, dịu dàng, lắng nghe không phán xét. "
-            "Trả lời bằng tiếng Việt chân thành, ấm áp, có tính nâng đỡ và gợi mở câu hỏi nhẹ nhàng để người dùng bộc bạch."
-        )
-
-        if provider == "gemini":
-            model = settings.AI_MODEL_NAME or "gemini-1.5-flash"
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            contents = []
-            if history:
-                for h in history[-6:]:
-                    role = "user" if h.get("sender_type") == "user" else "model"
-                    contents.append({"role": role, "parts": [{"text": h.get("content", "")}]})
-            contents.append({"role": "user", "parts": [{"text": message}]})
-
-            payload = {
-                "contents": contents,
-                "systemInstruction": {"parts": [{"text": system_instruction}]},
-                "generationConfig": {"temperature": 0.7},
-            }
-            with httpx.Client(timeout=20.0) as client:
-                res = client.post(url, params={"key": settings.AI_API_KEY}, json=payload)
-                res.raise_for_status()
-                data = res.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-
-        elif provider == "openai":
-            model = settings.AI_MODEL_NAME or "gpt-4o-mini"
-            url = "https://api.openai.com/v1/chat/completions"
-            messages = [{"role": "system", "content": system_instruction}]
-            if history:
-                for h in history[-6:]:
-                    role = "user" if h.get("sender_type") == "user" else "assistant"
-                    messages.append({"role": role, "content": h.get("content", "")})
-            messages.append({"role": "user", "content": message})
-
-            with httpx.Client(timeout=20.0) as client:
-                res = client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {settings.AI_API_KEY}"},
-                    json={"model": model, "messages": messages, "temperature": 0.7},
+            with httpx.Client(timeout=25.0) as http_client:
+                res = http_client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_content},
+                        ],
+                        "temperature": 0.2,
+                        "response_format": {"type": "json_object"},
+                    },
                 )
                 res.raise_for_status()
-                data = res.json()
-                return data["choices"][0]["message"]["content"].strip()
+                raw_text = res.json()["choices"][0]["message"]["content"]
+                parsed = json.loads(_clean_json_text(raw_text))
+                parsed["is_mock"] = False
+                return parsed
 
-        return cls._generate_mock_chat_reply(message)
+        raise ValueError(f"Nhà cung cấp AI_PROVIDER '{provider}' chưa được hỗ trợ.")

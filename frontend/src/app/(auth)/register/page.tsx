@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Lock, Mail, User, ArrowRight, ShieldCheck, AlertCircle } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
+import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -54,19 +55,21 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center p-4">
+    <div className="min-h-[85vh] flex items-center justify-center p-4 relative">
+      <div className="fixed top-4 right-4 z-20">
+        <ThemeSwitcher variant="compact" />
+      </div>
       <div className="w-full max-w-md astra-card p-8 relative overflow-hidden">
-        {/* Glow accent */}
-        <div className="absolute -top-12 -left-12 w-36 h-36 rounded-full bg-[#49C8DC]/20 blur-2xl pointer-events-none" />
-
         <div className="text-center mb-6">
-          <div className="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-br from-[#6457E8] to-[#49C8DC] p-[1px] mb-3">
-            <div className="w-full h-full bg-[#090813] rounded-2xl flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-[#49C8DC]" />
-            </div>
+          <div className="inline-flex w-16 h-16 mb-3 items-center justify-center">
+            <img
+              src="/branding/logotachnen.png"
+              alt="MIND TRACE AI Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <h2 className="text-xl font-extrabold text-[#F7F5FF]">Tạo tài khoản Mind Trace AI</h2>
-          <p className="text-xs text-[#A6A0BF] mt-1">Bắt đầu hành trình theo dõi và thấu hiểu sức khỏe tâm trí</p>
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">Tạo tài khoản Mind Trace AI</h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Bắt đầu hành trình theo dõi và thấu hiểu sức khỏe tâm trí</p>
         </div>
 
         {error && (

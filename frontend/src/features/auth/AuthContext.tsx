@@ -7,10 +7,12 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password?: string) => Promise<{ success: boolean; error?: string; user?: User }>;
   register: (email: string, fullName: string, password?: string) => Promise<{ success: boolean; error?: string; user?: User }>;
   logout: () => Promise<void>;
   setRole: (role: UserRole) => void;
+  updateUserProfile: (partial: Partial<User>) => void;
+  refreshUser: () => Promise<void>;
   isDemoMode: boolean;
 }
 
@@ -66,8 +68,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: remoteUser.email,
             fullName: remoteUser.full_name,
             role: remoteUser.role || "USER",
-            avatarUrl: remoteUser.avatar_url,
+            avatarUrl: remoteUser.avatar_url ?? null,
             isVerified: remoteUser.is_verified || false,
+            isVip: Boolean(remoteUser.is_vip),
+            vipStatus: remoteUser.vip_status || (remoteUser.is_vip ? "vip" : "free"),
+            vipExpiresAt: remoteUser.vip_expires_at ?? null,
             createdAt: remoteUser.created_at,
           };
           if (isMounted) {
@@ -103,7 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string }> => {
+  const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
       const res = await fetch("/api/v1/auth/login", {
@@ -130,8 +135,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: remoteUser.email,
         fullName: remoteUser.full_name,
         role: remoteUser.role || "USER",
-        avatarUrl: remoteUser.avatar_url,
+        avatarUrl: remoteUser.avatar_url ?? null,
         isVerified: remoteUser.is_verified || false,
+        isVip: Boolean(remoteUser.is_vip),
+        vipStatus: remoteUser.vip_status || (remoteUser.is_vip ? "vip" : "free"),
+        vipExpiresAt: remoteUser.vip_expires_at ?? null,
         createdAt: remoteUser.created_at,
       };
 
@@ -139,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem("mindtrace_token", token);
       localStorage.setItem("mindtrace_user", JSON.stringify(mappedUser));
       setIsDemoMode(false);
-      return { success: true };
+      return { success: true, user: mappedUser };
     } catch (err: any) {
       if (email.trim().toLowerCase() === "demo@mindtrace.ai") {
         const demoUser: User = {
@@ -238,6 +246,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const updateUserProfile = (partial: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...partial };
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mindtrace_user", JSON.stringify(updated));
+      }
+      return updated;
+    });
+  };
+
+  const refreshUser = async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("mindtrace_token") : null;
+    if (!token || token === "demo-jwt-token-active") return;
+    try {
+      const res = await fetch("/api/v1/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const remoteUser = await res.json();
+        const mappedUser: User = {
+          id: String(remoteUser.id),
+          email: remoteUser.email,
+          fullName: remoteUser.full_name,
+          role: remoteUser.role || "USER",
+          avatarUrl: remoteUser.avatar_url ?? null,
+          isVerified: remoteUser.is_verified || false,
+          isVip: Boolean(remoteUser.is_vip),
+          vipStatus: remoteUser.vip_status || (remoteUser.is_vip ? "vip" : "free"),
+          vipExpiresAt: remoteUser.vip_expires_at ?? null,
+          createdAt: remoteUser.created_at,
+        };
+        setUser(mappedUser);
+        localStorage.setItem("mindtrace_user", JSON.stringify(mappedUser));
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -248,6 +296,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         logout,
         setRole,
+        updateUserProfile,
+        refreshUser,
         isDemoMode,
       }}
     >

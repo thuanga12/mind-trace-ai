@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   BotMessageSquare,
   Send,
@@ -8,256 +8,568 @@ import {
   ShieldAlert,
   PhoneCall,
   User,
-  Heart,
   RefreshCw,
   AlertCircle,
-  HelpCircle
+  Plus,
+  Trash2,
+  MessageSquare,
+  Loader2,
+  EyeOff,
+  Save,
+  Info,
+  PanelLeftOpen,
+  X,
 } from "lucide-react";
-import { CRISIS_HOTLINE_VI } from "@/lib/utils";
+import { fetchWithAuth } from "@/lib/api";
 
 interface ChatMessage {
   id: string;
-  sender: "user" | "companion";
-  text: string;
-  isCrisisAlert?: boolean;
+  role: "user" | "assistant";
+  content: string;
+  isCrisisSignal?: boolean;
   timestamp: string;
 }
 
+interface AIConversationSummary {
+  id: string;
+  title: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CompanionChatResponse {
+  reply: string;
+  conversation_id: string | null;
+  conversation_title: string | null;
+  model: string;
+  saved: boolean;
+  is_crisis_signal: boolean;
+  emergency_contacts?: {
+    phone?: string;
+    emergency_phone?: string;
+  } | null;
+  created_at: string;
+}
+
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome_msg",
+  role: "assistant",
+  content:
+    "Xin chào bạn, mình là Trợ lý AI Tâm sự của Mind Trace AI. Mình ở đây để lắng nghe bạn chia sẻ về cảm xúc, suy nghĩ hay những áp lực bạn đang trải qua hôm nay một cách nhẹ nhàng và không phán xét.\n\nBạn muốn kể cho mình nghe điều gì đang ở trong tâm trí bạn lúc này?",
+  timestamp: "",
+};
+
 export default function CompanionPage() {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "msg_init",
-      sender: "companion",
-      text: "Xin chào bạn, mình là Trợ lý AI Đồng hành Mind Trace. Mình ở đây để lắng nghe bạn chia sẻ về cảm xúc, những điều băn khoăn hay những áp lực bạn đang trải qua hôm nay. Bạn đang cảm thấy thế nào?",
-      timestamp: "17:00",
-    },
-  ]);
+  const [conversations, setConversations] = useState<AIConversationSummary[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+
   const [inputText, setInputText] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
-  const [hasCrisisTrigger, setHasCrisisTrigger] = useState(false);
+  const [saveHistory, setSaveHistory] = useState<boolean>(true);
+  const [isLoadingConvs, setIsLoadingConvs] = useState<boolean>(true);
+  const [isLoadingMsgs, setIsLoadingMsgs] = useState<boolean>(false);
+  const [isSending, setIsSending] = useState<boolean>(false);
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
+  const [hasCrisisTrigger, setHasCrisisTrigger] = useState<boolean>(false);
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState<boolean>(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const formatTime = (iso?: string) => {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    } catch {
+      return "";
+    }
+  };
+
+  const loadConversations = useCallback(async () => {
+    setIsLoadingConvs(true);
+    try {
+      const res = await fetchWithAuth("/api/v1/ai/conversations");
+      if (res.ok) {
+        const data = (await res.json()) as AIConversationSummary[];
+        setConversations(data);
+      }
+    } catch {
+      // Non-blocking history load
+    } finally {
+      setIsLoadingConvs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadConversations();
+  }, [loadConversations]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isSending]);
 
-  // Safety keyword detector for crisis escalation
-  const checkCrisisKeywords = (text: string): boolean => {
-    const crisisKeywords = [
-      "tự tử",
-      "chết",
-      "tự hại",
-      "muốn chết",
-      "không muốn sống",
-      "kết thúc cuộc sống",
-      "cắt cổ tay",
-      "nhảy lầu",
-      "uống thuốc ngủ",
-      "chấm dứt tất cả",
-    ];
-    const lower = text.toLowerCase();
-    return crisisKeywords.some((kw) => lower.includes(kw));
+  const handleSelectConversation = async (convId: string) => {
+    setActiveConversationId(convId);
+    setMobileHistoryOpen(false);
+    setErrorMessage(null);
+    setFailedMessage(null);
+    setIsLoadingMsgs(true);
+    try {
+      const res = await fetchWithAuth(`/api/v1/ai/conversations/${convId}/messages`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Không thể tải lịch sử hội thoại.");
+      }
+      const data = (await res.json()) as Array<{
+        id: string;
+        role: "user" | "assistant";
+        content: string;
+        is_crisis_signal?: boolean;
+        created_at: string;
+      }>;
+      const mapped: ChatMessage[] = data.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        isCrisisSignal: Boolean(m.is_crisis_signal),
+        timestamp: formatTime(m.created_at),
+      }));
+      setMessages(mapped.length > 0 ? mapped : [WELCOME_MESSAGE]);
+      setHasCrisisTrigger(mapped.some((m) => m.isCrisisSignal));
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Lỗi tải tin nhắn.");
+    } finally {
+      setIsLoadingMsgs(false);
+    }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || isTyping) return;
+  const handleNewConversation = () => {
+    setActiveConversationId(null);
+    setMessages([WELCOME_MESSAGE]);
+    setErrorMessage(null);
+    setFailedMessage(null);
+    setHasCrisisTrigger(false);
+    setMobileHistoryOpen(false);
+    textareaRef.current?.focus();
+  };
 
-    const userMsg: ChatMessage = {
-      id: "user_" + Date.now(),
-      sender: "user",
-      text: inputText,
-      timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    const currentInput = inputText;
-    setInputText("");
-    setIsTyping(true);
-
-    // Explicit Safety Layer: Crisis Signal Detection
-    const isCrisis = checkCrisisKeywords(currentInput);
-    if (isCrisis) {
-      setHasCrisisTrigger(true);
-      setTimeout(() => {
-        const crisisResponse: ChatMessage = {
-          id: "comp_" + Date.now(),
-          sender: "companion",
-          text: `Mình nhận thấy bạn đang trải qua cảm giác vô cùng đau đớn và bế tắc. Xin hãy nhớ rằng tính mạng và sự hiện diện của bạn vô cùng quý giá. Mình là một hệ thống AI hỗ trợ và không thể thay thế can thiệp y tế khẩn cấp. 
-
-Xin vui lòng liên hệ ngay với Đường dây nóng Hỗ trợ Tâm lý Quốc gia: **${CRISIS_HOTLINE_VI.phone}** hoặc Cấp cứu Y tế **${CRISIS_HOTLINE_VI.emergencyPhone}** để có chuyên viên đồng hành trực tiếp cùng bạn lúc này.`,
-          isCrisisAlert: true,
-          timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-        };
-        setMessages((prev) => [...prev, crisisResponse]);
-        setIsTyping(false);
-      }, 800);
-      return;
-    }
-
-    // Try calling backend AI Chat or fallback to supportive response
+  const handleDeleteConversation = async (e: React.MouseEvent, convId: string) => {
+    e.stopPropagation();
+    if (!confirm("Bạn có chắc muốn xóa vĩnh viễn cuộc trò chuyện AI này?")) return;
     try {
-      const res = await fetch("/api/v1/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: currentInput }),
+      const res = await fetchWithAuth(`/api/v1/ai/conversations/${convId}`, {
+        method: "DELETE",
       });
-
       if (res.ok) {
-        const data = await res.json();
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: "comp_" + Date.now(),
-            sender: "companion",
-            text: data.reply,
-            timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-          },
-        ]);
-      } else {
-        // Fallback empathetic responses
-        setTimeout(() => {
-          let reply = "Cảm ơn bạn đã tin tưởng chia sẻ cùng mình. Những cảm xúc bạn vừa bày tỏ là hoàn toàn tự nhiên khi đối diện với những áp lực cuộc sống. Bạn có muốn thử một bài tập hít thở chậm 3 phút, hoặc chia sẻ thêm về điều gì đang làm bạn bận tâm nhất không?";
-          if (currentInput.toLowerCase().includes("mệt") || currentInput.toLowerCase().includes("áp lực")) {
-            reply = "Nghe như bạn đã phải gánh vác rất nhiều việc trong thời gian qua. Đôi khi, việc cho phép bản thân nghỉ ngơi không phải là từ bỏ, mà là để sạc lại năng lượng. Bạn đã ăn uống đầy đủ hôm nay chưa?";
-          }
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: "comp_" + Date.now(),
-              sender: "companion",
-              text: reply,
-              timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-            },
-          ]);
-        }, 700);
+        setConversations((prev) => prev.filter((c) => c.id !== convId));
+        if (activeConversationId === convId) {
+          handleNewConversation();
+        }
       }
     } catch {
-      setTimeout(() => {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: "comp_" + Date.now(),
-            sender: "companion",
-            text: "Mình luôn ở đây để lắng nghe. Bạn có thể dành thêm thời gian viết ra những suy nghĩ của mình vào phần Nhật ký cảm xúc để giải tỏa tâm trí nhé.",
-            timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-          },
-        ]);
-      }, 700);
+      setErrorMessage("Không thể xóa cuộc trò chuyện lúc này.");
+    }
+  };
+
+  const sendToGemini = async (textToSend: string, isRetry = false) => {
+    const clean = textToSend.trim();
+    if (!clean || isSending) return;
+
+    setErrorMessage(null);
+    setFailedMessage(null);
+    setIsSending(true);
+
+    const nowLabel = new Date().toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    if (!isRetry) {
+      const optimisticUserMsg: ChatMessage = {
+        id: `user_${Date.now()}`,
+        role: "user",
+        content: clean,
+        timestamp: nowLabel,
+      };
+      setMessages((prev) => [...prev, optimisticUserMsg]);
+      setInputText("");
+    }
+
+    // Build ephemeral history only when saveHistory is OFF
+    const ephemeralHistory = !saveHistory
+      ? messages
+          .filter((m) => m.id !== "welcome_msg")
+          .slice(-16)
+          .map((m) => ({ role: m.role, content: m.content }))
+      : undefined;
+
+    try {
+      const res = await fetchWithAuth("/api/v1/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          message: clean,
+          conversation_id: saveHistory ? activeConversationId : null,
+          save_history: saveHistory,
+          ephemeral_history: ephemeralHistory,
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        const detail =
+          typeof errBody?.detail === "string"
+            ? errBody.detail
+            : "Dịch vụ AI tạm thời không khả dụng. Vui lòng thử gửi lại.";
+        throw new Error(detail);
+      }
+
+      const data = (await res.json()) as CompanionChatResponse;
+
+      if (data.is_crisis_signal) {
+        setHasCrisisTrigger(true);
+      }
+
+      const aiReply: ChatMessage = {
+        id: `ai_${Date.now()}`,
+        role: "assistant",
+        content: data.reply,
+        isCrisisSignal: data.is_crisis_signal,
+        timestamp: formatTime(data.created_at) || nowLabel,
+      };
+      setMessages((prev) => [...prev, aiReply]);
+
+      if (data.saved && data.conversation_id) {
+        if (!activeConversationId) {
+          setActiveConversationId(data.conversation_id);
+        }
+        void loadConversations();
+      }
+    } catch (err: unknown) {
+      // NEVER render a fake/mock AI reply when API fails — show explicit error + Retry button!
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể kết nối tới dịch vụ Gemini AI. Vui lòng thử lại."
+      );
+      setFailedMessage(clean);
     } finally {
-      setIsTyping(false);
+      setIsSending(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendToGemini(inputText, false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void sendToGemini(inputText, false);
     }
   };
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto pb-12 flex flex-col h-[calc(100vh-8rem)]">
+    <div className="space-y-4 max-w-6xl mx-auto pb-6">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[#302848]">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6457E8] to-[#49C8DC] p-[1px] shadow-glow flex items-center justify-center">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#302848]">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileHistoryOpen((prev) => !prev)}
+            className="lg:hidden p-2 rounded-xl bg-[#171329] border border-[#302848] text-[#A6A0BF] hover:text-white"
+            aria-label="Mở lịch sử trò chuyện"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6457E8] to-[#49C8DC] p-[1px] shadow-glow flex items-center justify-center shrink-0">
             <div className="w-full h-full bg-[#090813] rounded-xl flex items-center justify-center">
-              <BotMessageSquare className="w-4 h-4 text-[#FFCB24]" />
+              <BotMessageSquare className="w-5 h-5 text-[#FFCB24]" />
             </div>
           </div>
           <div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-bold text-[#F7F5FF]">Trợ Lý AI Đồng Hành</h2>
-              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-            </div>
-            <p className="text-[10px] text-[#A6A0BF]">Hỗ trợ lắng nghe & điều hòa cảm xúc 24/7</p>
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#F7F5FF] flex items-center gap-2">
+              <span>Trợ lý AI Tâm sự</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#49C8DC]/15 text-[#49C8DC] border border-[#49C8DC]/35">
+                Gemini AI
+              </span>
+            </h1>
+            <p className="text-xs text-[#A6A0BF]">
+              Không gian lắng nghe đồng cảm, bảo mật và không phán xét
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-[#716A8E] hidden sm:inline">
-            Không thay thế nhà trị liệu tâm lý
-          </span>
+        {/* Save History Opt-out Toggle & New Chat */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveHistory((prev) => !prev);
+              if (saveHistory) {
+                setActiveConversationId(null);
+              }
+            }}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all ${
+              saveHistory
+                ? "bg-[#171329] border-[#10B981]/40 text-[#10B981]"
+                : "bg-[#FFCB24]/15 border-[#FFCB24]/40 text-[#FFCB24]"
+            }`}
+            title={
+              saveHistory
+                ? "Đang lưu lịch sử trò chuyện riêng tư của bạn"
+                : "Chế độ không lưu lịch sử: tin nhắn sẽ không được lưu vào cơ sở dữ liệu"
+            }
+          >
+            {saveHistory ? <Save className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            <span>{saveHistory ? "Đang lưu lịch sử" : "Không lưu lịch sử"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleNewConversation}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#6457E8] hover:bg-[#786DF0] text-white text-xs font-bold shadow-glow transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Hội thoại mới</span>
+          </button>
         </div>
       </div>
 
-      {/* Persistent Crisis Help Banner if triggered */}
+      {/* External AI Disclosure & Mental Health Disclaimer */}
+      <div className="p-3 rounded-xl bg-[#171329] border border-[#302848] flex items-start gap-2.5 text-[11px] text-[#A6A0BF]">
+        <Info className="w-4 h-4 text-[#49C8DC] shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong className="text-[#F7F5FF]">Minh bạch dữ liệu & An toàn:</strong> Nội dung trò chuyện trong khung này được xử lý bởi dịch vụ AI bên ngoài (<strong>Google Gemini</strong>). Hệ thống <strong>không tự động gửi</strong> nhật ký cảm xúc hay kết quả sàng lọc tâm lý của bạn sang AI. Trợ lý AI không phải bác sĩ và không thay thế chẩn đoán hay điều trị y khoa.
+        </p>
+      </div>
+
+      {/* Crisis Escalation Banner */}
       {hasCrisisTrigger && (
-        <div className="p-3 rounded-xl bg-[#FF4D8D]/20 border border-[#FF4D8D] flex items-center justify-between text-xs text-[#F7F5FF]">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-[#FF4D8D] animate-bounce" />
-            <span>Bạn đang trong giai đoạn khó khăn? Đừng ngại liên hệ người giúp đỡ:</span>
+        <div className="p-4 rounded-2xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#F7F5FF]">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="w-5 h-5 text-[#FF4D8D] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#FF4D8D]">Hỗ trợ khẩn cấp 24/7</p>
+              <p className="text-[#D7D2EC] mt-0.5">
+                Nếu bạn đang gặp nguy hiểm hoặc có ý định tự gây hại, hãy liên hệ ngay người thân, cơ sở y tế gần nhất hoặc gọi cấp cứu.
+              </p>
+            </div>
           </div>
           <a
-            href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-            className="px-3 py-1 rounded-lg bg-[#FF4D8D] text-white font-bold text-xs flex items-center gap-1"
+            href="tel:115"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF4D8D] text-white font-bold text-xs shrink-0 self-start sm:self-auto"
           >
             <PhoneCall className="w-3.5 h-3.5" />
-            <span>{CRISIS_HOTLINE_VI.phone}</span>
+            <span>Gọi Cấp cứu 115</span>
           </a>
         </div>
       )}
 
-      {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto space-y-4 p-4 astra-card">
-        {messages.map((msg) => {
-          const isUser = msg.sender === "user";
-          return (
-            <div
-              key={msg.id}
-              className={`flex items-start gap-2.5 ${isUser ? "flex-row-reverse" : "flex-row"}`}
-            >
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${
-                  isUser
-                    ? "bg-[#6457E8] text-white"
-                    : "bg-[#211B38] border border-[#6457E8]/50 text-[#FFCB24]"
-                }`}
-              >
-                {isUser ? <User className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
-              </div>
-
-              <div
-                className={`max-w-[80%] rounded-2xl p-3.5 text-xs leading-relaxed ${
-                  msg.isCrisisAlert
-                    ? "bg-[#FF4D8D]/15 border-2 border-[#FF4D8D] text-[#F7F5FF]"
-                    : isUser
-                    ? "bg-[#6457E8] text-white rounded-tr-none"
-                    : "bg-[#171329] border border-[#302848] text-[#F7F5FF] rounded-tl-none"
-                }`}
-              >
-                <p className="whitespace-pre-line">{msg.text}</p>
-                <span className="text-[9px] opacity-60 mt-1 block text-right">{msg.timestamp}</span>
-              </div>
-            </div>
-          );
-        })}
-
-        {isTyping && (
-          <div className="flex items-center gap-2 text-xs text-[#716A8E] pl-2">
-            <Sparkles className="w-3.5 h-3.5 animate-spin text-[#6457E8]" />
-            <span>Mind Trace AI đang lắng nghe và suy ngẫm...</span>
-          </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Input Box */}
-      <form onSubmit={handleSendMessage} className="relative">
-        <input
-          type="text"
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          placeholder="Tâm sự cùng Mind Trace AI (Tiếng Việt)..."
-          className="w-full bg-[#171329] border border-[#302848] rounded-2xl pl-4 pr-12 py-3 text-xs text-[#F7F5FF] placeholder-[#716A8E] focus:outline-none focus:border-[#6457E8]"
-        />
-        <button
-          type="submit"
-          disabled={!inputText.trim() || isTyping}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-xl gradient-btn-primary text-white disabled:opacity-40"
+      {/* Main Split Layout: History Sidebar + Chat Stage */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-19rem)] min-h-[500px]">
+        {/* Left: Conversation History (Desktop + Mobile Drawer) */}
+        <aside
+          className={`lg:col-span-3 astra-card p-3.5 flex flex-col space-y-3 overflow-hidden ${
+            mobileHistoryOpen
+              ? "fixed inset-y-4 left-4 right-4 z-50 flex lg:static"
+              : "hidden lg:flex"
+          }`}
         >
-          <Send className="w-3.5 h-3.5" />
-        </button>
-      </form>
+          <div className="flex items-center justify-between px-1.5 pb-2 border-b border-[var(--border)]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[var(--primary)]" />
+              Lịch sử AI ({conversations.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileHistoryOpen(false)}
+              className="lg:hidden p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-      <p className="text-[9px] text-[#716A8E] text-center">
-        AI không kê đơn thuốc, không đưa ra chẩn đoán tâm thần chính thức. Mọi thông tin tuân thủ quy chuẩn bảo mật y tế.
-      </p>
+          <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+            {isLoadingConvs ? (
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
+                <Loader2 className="w-4 h-4 animate-spin mx-auto mb-1.5 text-[var(--primary)]" />
+                Đang tải lịch sử...
+              </div>
+            ) : conversations.length === 0 ? (
+              <div className="py-6 px-3 text-center space-y-3 rounded-xl bg-[var(--surface-secondary)] border border-dashed border-[var(--border)]">
+                <div className="w-9 h-9 rounded-full bg-[var(--soft-green)] text-[var(--primary)] flex items-center justify-center mx-auto">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">Chưa có lịch sử lưu</p>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                    Các phiên trò chuyện khi bật lưu lịch sử sẽ xuất hiện gọn gàng tại đây.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNewConversation}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--soft-green)] text-[var(--primary)] text-[11px] font-semibold hover:opacity-90 transition-opacity"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Bắt đầu ngay</span>
+                </button>
+              </div>
+            ) : (
+              conversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                return (
+                  <div
+                    key={conv.id}
+                    onClick={() => void handleSelectConversation(conv.id)}
+                    className={`group p-2.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2 ${
+                      isActive
+                        ? "bg-[var(--soft-green)] border-[var(--primary)]/50 text-[var(--text-primary)]"
+                        : "bg-[var(--surface-secondary)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--soft-green)]/45 hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{conv.title}</p>
+                      <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
+                        {conv.message_count} tin nhắn
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDeleteConversation(e, conv.id)}
+                      title="Xóa hội thoại"
+                      className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[#B94A48] hover:bg-[var(--surface)] opacity-70 group-hover:opacity-100 transition-all shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Right: Chat Window */}
+        <section className="lg:col-span-9 astra-card flex flex-col overflow-hidden">
+          {/* Messages List */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[var(--bg)]/60">
+            {isLoadingMsgs ? (
+              <div className="py-12 text-center text-xs text-[var(--text-secondary)]">
+                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--primary)]" />
+                Đang tải nội dung hội thoại...
+              </div>
+            ) : (
+              messages.map((msg) => {
+                const isUser = msg.role === "user";
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex items-start gap-2.5 ${isUser ? "flex-row-reverse" : "flex-row"}`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        isUser
+                          ? "bg-[#326F65] text-white"
+                          : msg.isCrisisSignal
+                            ? "bg-[#FDEEEF] border border-[#E5B4B4] text-[#9E2644]"
+                            : "bg-[var(--soft-blue)] border border-[var(--border)] text-[var(--soft-blue-text)]"
+                      }`}
+                    >
+                      {isUser ? <User className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                    </div>
+
+                    <div className={`max-w-[82%] space-y-1 ${isUser ? "items-end" : "items-start"} flex flex-col`}>
+                      <div
+                        className={`rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                          isUser
+                            ? "bg-[#326F65] text-white rounded-tr-sm shadow-sm"
+                            : msg.isCrisisSignal
+                              ? "bg-[#FDEEEF] border border-[#E5B4B4] text-[#7F2E2E] rounded-tl-sm"
+                              : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] rounded-tl-sm shadow-sm"
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                      {msg.timestamp && (
+                        <span className="text-[10px] text-[var(--text-secondary)] px-1">{msg.timestamp}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            {isSending && (
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[var(--soft-blue)] border border-[var(--border)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                </div>
+                <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                  <span>Trợ lý AI Gemini đang lắng nghe và phản hồi...</span>
+                </div>
+              </div>
+            )}
+
+            {/* Explicit API Error Banner + Retry Button (NO fake fallback replies) */}
+            {errorMessage && (
+              <div className="p-3.5 rounded-xl bg-[#FDF2F2] border border-[#E5B4B4] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#8C2D2D]">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+                {failedMessage && (
+                  <button
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => void sendToGemini(failedMessage, true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8C2D2D] hover:bg-[#732323] text-white font-semibold shrink-0 self-start sm:self-auto"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Thử gửi lại</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input Bar (Light Calm Wellness Surface — Enter to send, Shift+Enter for newline) */}
+          <form
+            onSubmit={handleSubmit}
+            className="p-4 border-t border-[var(--border)] bg-[var(--surface)] space-y-2"
+          >
+            <div className="flex items-end gap-2.5">
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                maxLength={2000}
+                placeholder="Chia sẻ điều bạn đang nghĩ... (Nhấn Enter để gửi, Shift+Enter để xuống dòng)"
+                className="flex-1 resize-none px-4 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[#8DBDDC]/30 transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={isSending || !inputText.trim()}
+                className="h-11 px-5 rounded-xl bg-[#326F65] hover:bg-[#285A52] text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0 transition-colors"
+              >
+                {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span className="hidden sm:inline">Gửi</span>
+              </button>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] px-1">
+              <span>Enter: Gửi • Shift + Enter: Xuống dòng</span>
+              <span>{inputText.length}/2000</span>
+            </div>
+          </form>
+        </section>
+      </div>
     </div>
   );
 }
-

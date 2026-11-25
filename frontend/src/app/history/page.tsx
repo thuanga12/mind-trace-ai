@@ -32,6 +32,9 @@ interface HistoryEntry {
   desc: string;
   isMock: boolean;
   questionnaireCode?: string;
+  questionnaireVersion?: string;
+  completionStatus?: string;
+  isDraftInstrument?: boolean;
   isCrisis?: boolean;
   tags?: string[];
 }
@@ -108,20 +111,50 @@ export default function HistoryPage() {
         const screeningData = await resScreening.json();
         if (Array.isArray(screeningData)) {
           for (const s of screeningData) {
-            const scoreNum = Number(s.score) || 0;
-            const color = scoreNum >= 15 ? "text-[#FF4D8D]" : scoreNum >= 10 ? "text-[#FFCB24]" : "text-[#10B981]";
+            const code = s.questionnaire_code || "PHQ-9";
+            const completionStatus = s.completion_status || "completed";
+            const isIncomplete = completionStatus === "incomplete";
+            const scoreNum = typeof s.score === "number" ? s.score : 0;
+
+            let scoreDisplay = isIncomplete ? "Chưa hoàn thành" : `${s.score ?? 0} / ${s.max_score ?? 27}`;
+            const extraTags: string[] = [];
+
+            if (!isIncomplete && code === "DASS21-STRESS" && typeof s.raw_score === "number") {
+              scoreDisplay = `Thô ${s.raw_score}/21 • Quy đổi ${s.converted_score ?? s.score}/42`;
+            } else if (!isIncomplete && code === "PHQ-4" && typeof s.phq2_score === "number") {
+              scoreDisplay = `PHQ-4: ${s.phq4_score ?? s.score}/12 (PHQ-2: ${s.phq2_score}/6 • GAD-2: ${s.gad2_score}/6)`;
+              if (s.recommend_phq9) extraTags.push("Đề xuất PHQ-9");
+              if (s.recommend_gad7) extraTags.push("Đề xuất GAD-7");
+            }
+            if (s.questionnaire_version) extraTags.push(s.questionnaire_version);
+            if (s.recall_period) extraTags.push(`Hồi tưởng: ${s.recall_period}`);
+
+            const color = isIncomplete
+              ? "text-[#A6A0BF]"
+              : (code === "DASS21-STRESS" && scoreNum >= 26) || (code !== "DASS21-STRESS" && scoreNum >= 15)
+                ? "text-[#FF4D8D]"
+                : (code === "DASS21-STRESS" && scoreNum >= 15) || (code !== "DASS21-STRESS" && scoreNum >= 6)
+                  ? "text-[#FFCB24]"
+                  : "text-[#10B981]";
+
             items.push({
               id: String(s.id),
               type: "screening",
-              questionnaireCode: s.questionnaire_code,
-              title: `Sàng lọc ${s.questionnaire_code}`,
-              score: `${s.score} / ${s.max_score}`,
-              result: s.severity_label_vi || s.severity_level || "Đã đánh giá",
+              questionnaireCode: code,
+              questionnaireVersion: s.questionnaire_version || undefined,
+              completionStatus,
+              isDraftInstrument: Boolean(s.is_draft_instrument),
+              title: `Sàng lọc ${code}`,
+              score: scoreDisplay,
+              result: isIncomplete
+                ? "Chưa hoàn thành (Không gán nhãn)"
+                : s.severity_label_vi || s.severity_level || "Đã đánh giá",
               color,
               date: s.created_at,
-              desc: s.interpretation_vi || "Đã hoàn thành bài đánh giá lâm sàng.",
+              desc: s.interpretation_vi || "Đã hoàn thành bài sàng lọc.",
               isMock: Boolean(s.is_mock),
               isCrisis: Boolean(s.is_crisis_signal),
+              tags: extraTags,
             });
           }
         }
@@ -398,6 +431,16 @@ export default function HistoryPage() {
                             Dữ liệu thật
                           </span>
                         )}
+                        {item.isDraftInstrument && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FFCB24]/15 text-[#FFCB24] border border-[#FFCB24]/30">
+                            ✎ Bản nháp
+                          </span>
+                        )}
+                        {item.completionStatus === "incomplete" && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#302848] text-[#A6A0BF] border border-[#716A8E]/40">
+                            Chưa hoàn thành
+                          </span>
+                        )}
                         {item.isCrisis && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FF4D8D]/20 text-[#FF4D8D] border border-[#FF4D8D]/40 font-bold flex items-center gap-1">
                             <ShieldAlert className="w-3 h-3" /> Cần hỗ trợ
@@ -438,6 +481,11 @@ export default function HistoryPage() {
           </div>
         )
       )}
+
+      {/* Mandatory verbatim disclaimer */}
+      <div className="p-3.5 rounded-xl bg-[#090813] border border-[#FFCB24]/30 text-[11px] text-[#A6A0BF] text-center">
+        Kết quả chỉ có giá trị tham khảo và sàng lọc, không phải chẩn đoán y khoa và không thay thế thăm khám của bác sĩ hoặc chuyên gia tâm lý.
+      </div>
 
       {/* Quick Navigation Footer */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-[#171329] via-[#211B38] to-[#120E22] border border-[#302848]">

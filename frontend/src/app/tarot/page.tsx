@@ -1,18 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Sparkles,
   Eye,
   RefreshCw,
   AlertCircle,
-  Layers,
   Bookmark,
   CheckCircle2,
-  Clock,
   History as HistoryIcon,
-  HelpCircle,
   Loader2,
+  Crown,
+  Lock,
+  Heart,
+  Briefcase,
+  TrendingUp,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { fetchWithAuth } from "@/lib/api";
@@ -28,24 +31,48 @@ interface DrawnCardItem {
   reflectionPrompt: string;
   imageUrl: string;
   position: string;
+  positionMeaning?: string;
 }
 
 interface SavedTarotReading {
   id: string;
   reading_type: string;
   question?: string;
+  topic?: string;
+  topic_label_vi?: string;
   cards: any[];
+  synthesis?: string;
   reflection_guidance: string;
+  is_premium?: boolean;
   created_at: string;
 }
 
+const VIP_TOPICS = [
+  { id: "love", label: "Tình cảm", desc: "Kết nối, cảm xúc & ranh giới mối quan hệ", icon: Heart },
+  { id: "career", label: "Công việc", desc: "Định hướng sự nghiệp, áp lực & bước đi mới", icon: Briefcase },
+  { id: "growth", label: "Phát triển bản thân", desc: "Nội tâm, thói quen & hành trình trưởng thành", icon: TrendingUp },
+] as const;
+
+const VIP_PREVIEW_POSITIONS = [
+  "1. Tình huống & Năng lượng hiện tại",
+  "2. Thách thức hoặc rào cản ẩn",
+  "3. Nền tảng & Nguồn lực bên trong",
+  "4. Hướng hành động gợi mở",
+  "5. Kết quả & Triển vọng tiềm năng",
+];
+
 export default function TarotPage() {
   const { user, isAuthenticated } = useAuth();
+  const isVip = Boolean(user?.isVip);
 
-  const [mode, setMode] = useState<"daily" | "single" | "three">("single");
+  const [mode, setMode] = useState<"daily" | "single" | "three" | "five">("single");
+  const [vipTopic, setVipTopic] = useState<"love" | "career" | "growth">("growth");
   const [userQuestion, setUserQuestion] = useState("");
+
   const [drawnCards, setDrawnCards] = useState<DrawnCardItem[]>([]);
   const [reflectionGuidance, setReflectionGuidance] = useState<string>("");
+  const [synthesisText, setSynthesisText] = useState<string | null>(null);
+  const [resultTopicLabel, setResultTopicLabel] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawError, setDrawError] = useState<string | null>(null);
 
@@ -59,7 +86,6 @@ export default function TarotPage() {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Load history from MongoDB Atlas
   const loadHistory = useCallback(async () => {
     if (!isAuthenticated) return;
     setIsLoadingHistory(true);
@@ -84,20 +110,27 @@ export default function TarotPage() {
     }
   }, [showHistory, loadHistory]);
 
-  // Handle Draw Cards via FastAPI
   const handleDrawCards = async () => {
     setIsDrawing(true);
     setDrawError(null);
     setSavedSuccessMsg(null);
     setSavedErrorMsg(null);
+    setSynthesisText(null);
+    setResultTopicLabel(null);
 
     try {
-      const res = await fetchWithAuth("/api/v1/tarot/reading", {
+      const endpoint = mode === "five" ? "/api/v1/tarot/vip-reading" : "/api/v1/tarot/reading";
+      const payload: Record<string, any> = {
+        reading_type: mode,
+        question: userQuestion.trim() || undefined,
+      };
+      if (mode === "five") {
+        payload.topic = vipTopic;
+      }
+
+      const res = await fetchWithAuth(endpoint, {
         method: "POST",
-        body: JSON.stringify({
-          reading_type: mode,
-          question: userQuestion.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
@@ -110,12 +143,18 @@ export default function TarotPage() {
           keywords: c.keywords || [],
           meaningUpright: c.meaning_upright || c.meaningUpright || "",
           reflectionPrompt: c.reflection_prompt || c.reflectionPrompt || "",
-          imageUrl: c.image_url || c.imageUrl || "https://images.unsplash.com/photo-1633511090164-b43840ea1607?w=300&auto=format&fit=crop&q=80",
+          imageUrl:
+            c.image_url ||
+            c.imageUrl ||
+            "https://images.unsplash.com/photo-1633511090164-b43840ea1607?w=300&auto=format&fit=crop&q=80",
           position: c.position || "Góc nhìn phản chiếu",
+          positionMeaning: c.position_meaning || undefined,
         }));
 
         setDrawnCards(mappedCards);
         setReflectionGuidance(data.reflection_guidance || "");
+        setSynthesisText(data.synthesis || data.advanced_interpretation || null);
+        setResultTopicLabel(data.topic_label_vi || null);
       } else {
         const err = await res.json().catch(() => ({}));
         setDrawError(err.detail || "Không thể thực hiện trải bài. Vui lòng thử lại.");
@@ -127,7 +166,6 @@ export default function TarotPage() {
     }
   };
 
-  // Handle Save to Atlas
   const handleSaveReading = async () => {
     if (drawnCards.length === 0) return;
     if (!isAuthenticated) {
@@ -149,6 +187,7 @@ export default function TarotPage() {
       reflection_prompt: c.reflectionPrompt,
       image_url: c.imageUrl,
       position: c.position,
+      position_meaning: c.positionMeaning,
     }));
 
     try {
@@ -157,8 +196,11 @@ export default function TarotPage() {
         body: JSON.stringify({
           reading_type: mode,
           question: userQuestion.trim() || undefined,
+          topic: mode === "five" ? vipTopic : undefined,
           cards: cardsPayload,
           reflection_guidance: reflectionGuidance,
+          synthesis: synthesisText || undefined,
+          advanced_interpretation: synthesisText || undefined,
         }),
       });
 
@@ -191,15 +233,26 @@ export default function TarotPage() {
           </p>
         </div>
 
-        {isAuthenticated && (
-          <button
-            onClick={() => setShowHistory(!showHistory)}
-            className="px-4 py-2.5 rounded-xl border border-[#302848] text-xs font-semibold text-[#F7F5FF] hover:border-[#FFCB24] transition-colors flex items-center gap-2 self-start sm:self-auto"
-          >
-            <HistoryIcon className="w-4 h-4 text-[#FFCB24]" />
-            <span>{showHistory ? "Đóng lịch sử" : "Lịch sử rút bài"}</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {!isVip && (
+            <Link
+              href="/vip"
+              className="px-3.5 py-2.5 rounded-xl bg-[#FFCB24]/15 border border-[#FFCB24]/40 text-xs font-bold text-[#FFCB24] hover:bg-[#FFCB24]/25 flex items-center gap-1.5"
+            >
+              <Crown className="w-4 h-4" />
+              <span>Nâng cấp VIP</span>
+            </Link>
+          )}
+          {isAuthenticated && (
+            <button
+              onClick={() => setShowHistory(!showHistory)}
+              className="px-4 py-2.5 rounded-xl border border-[#302848] text-xs font-semibold text-[#F7F5FF] hover:border-[#FFCB24] transition-colors flex items-center gap-2"
+            >
+              <HistoryIcon className="w-4 h-4 text-[#FFCB24]" />
+              <span>{showHistory ? "Đóng lịch sử" : "Lịch sử rút bài"}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Mandatory Framing Disclaimer */}
@@ -207,17 +260,20 @@ export default function TarotPage() {
         <AlertCircle className="w-5 h-5 text-[#FFCB24] flex-shrink-0 mt-0.5" />
         <div className="text-xs text-[#A6A0BF] leading-relaxed">
           <p className="font-semibold text-[#FFCB24] mb-0.5">QUY ƯỚC & GIỚI HẠN CHIÊM NGHIỆM:</p>
-          Tarot nằm trong mục <strong>Khám phá bản thân</strong>, được diễn giải hoàn toàn theo hướng <strong>giải trí và gợi mở tự suy ngẫm</strong>. Kết quả rút bài <strong>tuyệt đối độc lập với điểm sàng lọc lâm sàng</strong> (PHQ-9/GAD-7) và dữ liệu phân tích cảm xúc AI.
+          Tarot nằm trong mục <strong>Khám phá bản thân</strong>, được diễn giải hoàn toàn theo hướng{" "}
+          <strong>giải trí và gợi mở tự suy ngẫm</strong>. Kết quả rút bài{" "}
+          <strong>tuyệt đối độc lập với điểm sàng lọc lâm sàng</strong> (PHQ-9/GAD-7) và dữ liệu sức khỏe tinh thần.
         </div>
       </div>
 
       {/* Mode Selector */}
       <div className="astra-card p-6 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { id: "daily", label: "Lá bài trong ngày", desc: "1 lá truyền cảm hứng mỗi sáng" },
-            { id: "single", label: "Trải bài 1 lá", desc: "Góc nhìn phản chiếu 1 câu hỏi cụ thể" },
-            { id: "three", label: "Trải bài 3 lá", desc: "Quá khứ • Hiện tại • Lời gợi mở (3 lá khác nhau)" },
+            { id: "daily", label: "Lá bài trong ngày", desc: "Miễn phí • 1 lá truyền cảm hứng", vip: false },
+            { id: "single", label: "Trải bài 1 lá", desc: "Miễn phí • Góc nhìn phản chiếu", vip: false },
+            { id: "three", label: "Trải bài 3 lá", desc: "Miễn phí • 3 lá khác nhau", vip: false },
+            { id: "five", label: "Trải bài chuyên sâu · VIP", desc: "5 lá theo chủ đề + Tổng hợp liên hệ", vip: true },
           ].map((m) => {
             const isSelected = mode === m.id;
             return (
@@ -226,22 +282,68 @@ export default function TarotPage() {
                 onClick={() => {
                   setMode(m.id as any);
                   setDrawnCards([]);
+                  setSynthesisText(null);
+                  setResultTopicLabel(null);
+                  setDrawError(null);
                   setSavedSuccessMsg(null);
                   setSavedErrorMsg(null);
                 }}
-                className={`p-3.5 rounded-xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all relative ${
                   isSelected
                     ? "bg-[#211B38] border-[#FFCB24] shadow-[0_0_15px_rgba(255,203,36,0.25)]"
-                    : "bg-[#090813] border-[#302848] text-[#A6A0BF] hover:bg-[#171329]"
+                    : m.vip
+                      ? "bg-[#171329] border-[#FFCB24]/30 text-[#A6A0BF] hover:border-[#FFCB24]/60"
+                      : "bg-[#090813] border-[#302848] text-[#A6A0BF] hover:bg-[#171329]"
                 }`}
               >
-                <p className="text-xs font-bold text-[#F7F5FF] mb-0.5">{m.label}</p>
+                <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <p className="text-xs font-bold text-[#F7F5FF]">{m.label}</p>
+                  {m.vip && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FFCB24] text-black font-extrabold flex items-center gap-0.5">
+                      {isVip ? <Crown className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />} VIP
+                    </span>
+                  )}
+                </div>
                 <p className="text-[10px] text-[#716A8E]">{m.desc}</p>
               </button>
             );
           })}
         </div>
 
+        {/* Topic Selector for VIP 5-card spread */}
+        {mode === "five" && (
+          <div className="space-y-3 pt-2 border-t border-[#302848]">
+            <label className="text-xs text-[#FFCB24] font-bold block">
+              Chọn chủ đề cho trải bài chuyên sâu 5 lá:
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {VIP_TOPICS.map((t) => {
+                const Icon = t.icon;
+                const active = vipTopic === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setVipTopic(t.id)}
+                    className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                      active
+                        ? "bg-[#211B38] border-[#6457E8] text-[#F7F5FF]"
+                        : "bg-[#090813] border-[#302848] text-[#A6A0BF] hover:bg-[#171329]"
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 mt-0.5 flex-shrink-0 ${active ? "text-[#FFCB24]" : "text-[#716A8E]"}`} />
+                    <div>
+                      <p className="text-xs font-bold text-[#F7F5FF]">{t.label}</p>
+                      <p className="text-[10px] text-[#716A8E] mt-0.5">{t.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Question input */}
         {mode !== "daily" && (
           <div>
             <label className="text-xs text-[#A6A0BF] font-semibold block mb-1">
@@ -258,49 +360,119 @@ export default function TarotPage() {
         )}
 
         {drawError && (
-          <div className="p-3 rounded-xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/40 text-xs text-[#FF4D8D] flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{drawError}</span>
+          <div className="p-3 rounded-xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/40 text-xs text-[#FF4D8D] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{drawError}</span>
+            </div>
+            {mode === "five" && !isVip && (
+              <Link href="/vip" className="underline font-bold text-[#FFCB24] flex-shrink-0">
+                Nâng cấp VIP
+              </Link>
+            )}
           </div>
         )}
 
-        <div className="flex justify-center pt-2">
-          <button
-            onClick={handleDrawCards}
-            disabled={isDrawing}
-            className="px-8 py-3 rounded-xl gradient-btn-gold text-xs font-bold flex items-center gap-2 shadow-glow-gold disabled:opacity-50"
-          >
-            {isDrawing ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Đang kết nối năng lượng & trải bài...</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-4 h-4" />
-                <span>Bắt đầu rút bài qua FastAPI</span>
-              </>
-            )}
-          </button>
-        </div>
+        {/* Free user VIP Preview Gate */}
+        {mode === "five" && !isVip ? (
+          <div className="p-5 rounded-2xl bg-[#090813] border border-[#FFCB24]/40 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FFCB24]">
+                  <Lock className="w-3.5 h-3.5" /> BẢN XEM TRƯỚC • TRẢI BÀI CHUYÊN SÂU 5 LÁ (VIP)
+                </span>
+                <p className="text-xs text-[#A6A0BF] mt-1">
+                  Nâng cấp VIP để rút 5 lá bài không trùng nhau theo chủ đề đã chọn, kèm diễn giải từng vị trí và phần
+                  tổng hợp mối liên hệ giữa 5 lá bài.
+                </p>
+              </div>
+              <Link
+                href="/vip"
+                className="px-5 py-2.5 rounded-xl gradient-btn-gold text-xs font-bold flex items-center justify-center gap-2 shadow-glow-gold flex-shrink-0"
+              >
+                <Crown className="w-4 h-4" />
+                <span>Nâng cấp VIP</span>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 opacity-75">
+              {VIP_PREVIEW_POSITIONS.map((pos, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-[#171329] border border-[#302848] flex flex-col items-center text-center gap-2"
+                >
+                  <div className="w-10 h-14 rounded-lg bg-[#211B38] border border-[#FFCB24]/30 flex items-center justify-center">
+                    <Lock className="w-4 h-4 text-[#FFCB24]" />
+                  </div>
+                  <p className="text-[10px] font-semibold text-[#A6A0BF] leading-snug">{pos}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#211B38]/60 border border-[#302848] text-[11px] text-[#716A8E] italic">
+              🔒 Phần tổng hợp mối liên hệ 5 lá bài & câu hỏi tự suy ngẫm theo chủ đề sẽ được mở khóa ngay khi tài
+              khoản có gói VIP còn hiệu lực.
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-center pt-2">
+            <button
+              onClick={handleDrawCards}
+              disabled={isDrawing}
+              className="px-8 py-3 rounded-xl gradient-btn-gold text-xs font-bold flex items-center gap-2 shadow-glow-gold disabled:opacity-50"
+            >
+              {isDrawing ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Đang kết nối năng lượng & trải bài...</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-4 h-4" />
+                  <span>
+                    {mode === "five"
+                      ? "Bắt đầu Trải bài Chuyên sâu 5 lá (VIP)"
+                      : "Bắt đầu rút bài qua FastAPI"}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Cards Display Grid */}
       {drawnCards.length > 0 && (
         <div className="space-y-6 animate-in fade-in duration-500">
+          {resultTopicLabel && (
+            <div className="flex items-center justify-center">
+              <span className="px-4 py-1.5 rounded-full bg-[#FFCB24]/15 border border-[#FFCB24]/40 text-xs font-bold text-[#FFCB24] flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5" /> Trải bài Chuyên sâu 5 lá • Chủ đề: {resultTopicLabel}
+              </span>
+            </div>
+          )}
+
           <div
-            className={`grid gap-6 ${
-              drawnCards.length === 3 ? "grid-cols-1 md:grid-cols-3" : "grid-cols-1 max-w-md mx-auto"
+            className={`grid gap-5 ${
+              drawnCards.length === 5
+                ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+                : drawnCards.length === 3
+                  ? "grid-cols-1 md:grid-cols-3"
+                  : "grid-cols-1 max-w-md mx-auto"
             }`}
           >
             {drawnCards.map((item, idx) => (
-              <div key={idx} className="astra-card p-5 flex flex-col items-center text-center space-y-4">
+              <div key={idx} className="astra-card p-5 flex flex-col items-center text-center space-y-3.5">
                 <span className="text-[11px] font-bold text-[#FFCB24] uppercase tracking-wider">
                   {item.position}
                 </span>
 
+                {item.positionMeaning && (
+                  <p className="text-[11px] text-[#49C8DC] leading-snug">{item.positionMeaning}</p>
+                )}
+
                 {/* Card visual */}
-                <div className="w-44 h-64 rounded-2xl overflow-hidden border-2 border-[#FFCB24]/50 shadow-[0_0_25px_rgba(255,203,36,0.25)] relative group">
+                <div className="w-40 h-56 rounded-2xl overflow-hidden border-2 border-[#FFCB24]/50 shadow-[0_0_25px_rgba(255,203,36,0.25)] relative group">
                   <img
                     src={item.imageUrl}
                     alt={item.nameVi}
@@ -341,12 +513,26 @@ export default function TarotPage() {
             ))}
           </div>
 
+          {/* VIP Synthesis Box */}
+          {synthesisText && (
+            <div className="astra-card p-6 border-[#FFCB24]/40 bg-gradient-to-br from-[#211B38]/80 to-[#090813] space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#FFCB24] uppercase tracking-wider">
+                <Crown className="w-4 h-4" />
+                <span>Tổng hợp mối liên hệ giữa 5 lá bài</span>
+              </div>
+              <p className="text-xs text-[#F7F5FF] leading-relaxed">{synthesisText}</p>
+            </div>
+          )}
+
           {/* Reflection summary & Save Button */}
           <div className="astra-card p-6 space-y-4">
-            <p className="text-xs text-[#A6A0BF] leading-relaxed text-center">
-              {reflectionGuidance ||
-                "Bạn có thể dùng thông điệp của lá bài như một lời gợi mở để suy nghĩ về cảm xúc và lựa chọn của mình."}
-            </p>
+            <div className="p-4 rounded-xl bg-[#211B38] border border-[#6457E8]/40 text-center space-y-1">
+              <p className="text-[11px] font-bold text-[#49C8DC] uppercase">Câu hỏi tự suy ngẫm</p>
+              <p className="text-xs text-[#F7F5FF] italic leading-relaxed">
+                "{reflectionGuidance ||
+                  "Bạn có thể dùng thông điệp của lá bài như một lời gợi mở để suy nghĩ về cảm xúc và lựa chọn của mình."}"
+              </p>
+            </div>
 
             {savedSuccessMsg && (
               <div className="p-3 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 text-xs text-[#10B981] flex items-center justify-center gap-2">
@@ -411,26 +597,40 @@ export default function TarotPage() {
             <div className="space-y-3">
               {historyList.map((item) => (
                 <div key={item.id} className="p-4 rounded-xl bg-[#090813] border border-[#302848] space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#FFCB24] uppercase">
-                      {item.reading_type === "three" ? "Trải bài 3 lá" : item.reading_type === "daily" ? "Lá bài ngày" : "Trải bài 1 lá"}
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-semibold text-[#FFCB24] uppercase flex items-center gap-1.5">
+                      {item.reading_type === "five" && <Crown className="w-3.5 h-3.5" />}
+                      {item.reading_type === "five"
+                        ? `Trải bài chuyên sâu 5 lá · VIP${item.topic_label_vi ? ` (${item.topic_label_vi})` : ""}`
+                        : item.reading_type === "three"
+                          ? "Trải bài 3 lá"
+                          : item.reading_type === "daily"
+                            ? "Lá bài ngày"
+                            : "Trải bài 1 lá"}
                     </span>
                     <span className="text-[10px] text-[#716A8E]">{formatDateVi(item.created_at)}</span>
                   </div>
 
                   {item.question && (
-                    <p className="text-xs text-[#A6A0BF] italic">
-                      "Câu hỏi: {item.question}"
-                    </p>
+                    <p className="text-xs text-[#A6A0BF] italic">"Câu hỏi: {item.question}"</p>
                   )}
 
                   <div className="flex flex-wrap gap-2 pt-1">
                     {(item.cards || []).map((c: any, i: number) => (
-                      <span key={i} className="text-[11px] px-2.5 py-1 rounded-lg bg-[#211B38] text-[#F7F5FF] border border-[#302848]">
+                      <span
+                        key={i}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-[#211B38] text-[#F7F5FF] border border-[#302848]"
+                      >
                         {c.name_vi || c.nameVi} ({c.position})
                       </span>
                     ))}
                   </div>
+
+                  {item.synthesis && (
+                    <p className="text-[11px] text-[#A6A0BF] leading-relaxed pt-1 border-t border-[#302848]">
+                      {item.synthesis}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

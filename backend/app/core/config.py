@@ -1,5 +1,17 @@
+import os
+from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Automatically detect .env location (root or backend/.env)
+_current_dir = Path(__file__).resolve().parent
+_backend_dir = _current_dir.parent.parent
+_env_path = _backend_dir / ".env"
+_root_env_path = _backend_dir.parent / ".env"
+
+_env_files = [str(_env_path)]
+if _root_env_path.exists():
+    _env_files.append(str(_root_env_path))
 
 
 class Settings(BaseSettings):
@@ -28,20 +40,41 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8000",
     ]
 
-    # AI Service Settings
+    # AI Service Settings (Backend-only secrets, NEVER expose to frontend)
     AI_PROVIDER: str = "mock"  # "mock", "gemini", "openai"
     AI_API_KEY: str = ""
-    AI_MODEL_NAME: str = "gemini-1.5-flash"
+    AI_MODEL_NAME: str = "gemini-2.5-flash"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_TIMEOUT_SECONDS: float = 30.0
+    AI_CHAT_RATE_LIMIT_MAX: int = 20
+    AI_CHAT_RATE_LIMIT_WINDOW_MINUTES: int = 10
 
     # Emergency Hotline Settings
     CRISIS_HOTLINE_PHONE: str = "1900 599 930"
     EMERGENCY_AMBULANCE_PHONE: str = "115"
 
+    # VIP & Payment Configuration
+    VIP_PLAN_NAME: str = "Mind Trace VIP"
+    VIP_PLAN_PRICE: int = 99000
+    VIP_PLAN_CURRENCY: str = "VND"
+    VIP_PLAN_DURATION_DAYS: int = 30
+    VIP_IS_DEMO_PRICE: bool = True
+    PAYMENT_PROVIDER: str = "simulation"  # "simulation" | "vnpay" | "momo" | "stripe"
+    PAYMENT_SIMULATION_ENABLED: bool = True  # Chỉ bật trong môi trường phát triển/demo
+
+    # Cloudinary Image Storage (Backend-only secrets, NEVER expose to frontend)
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
+    CLOUDINARY_FOLDER: str = "mind-trace-ai/community"
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=tuple(_env_files),
         case_sensitive=True,
         extra="allow",
     )
+
 
 
 settings = Settings()
