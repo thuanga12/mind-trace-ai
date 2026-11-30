@@ -152,31 +152,61 @@ class AIService:
                 max_output_tokens=MAX_OUTPUT_TOKENS,
                 thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
             )
+            candidate_models: List[str] = [model_name]
+            for fallback_m in ("gemini-2.5-flash-lite", "gemini-2.0-flash"):
+                if fallback_m not in candidate_models:
+                    candidate_models.append(fallback_m)
+
             response = None
-            for attempt in range(2):
+            active_model = model_name
+            last_exc: Optional[Exception] = None
+            for idx, m_name in enumerate(candidate_models):
+                active_model = m_name
                 try:
+                    m_config = config
+                    if m_name == "gemini-2.0-flash":
+                        # gemini-2.0-flash does not accept thinking_config
+                        m_config = genai_types.GenerateContentConfig(
+                            system_instruction=COMPANION_SYSTEM_INSTRUCTION,
+                            temperature=0.7,
+                            max_output_tokens=MAX_OUTPUT_TOKENS,
+                        )
                     response = await asyncio.wait_for(
                         client.aio.models.generate_content(
-                            model=model_name,
+                            model=m_name,
                             contents=contents,
-                            config=config,
+                            config=m_config,
                         ),
-                        timeout=settings.GEMINI_TIMEOUT_SECONDS,
+                        timeout=min(float(settings.GEMINI_TIMEOUT_SECONDS), 20.0),
                     )
                     break
-                except genai_errors.APIError as retry_err:
-                    if getattr(retry_err, "code", None) == 503 and attempt == 0:
+                except asyncio.TimeoutError as t_err:
+                    last_exc = t_err
+                    if idx < len(candidate_models) - 1:
                         logger.warning(
-                            "Gemini API transient 503 (status=%s); retrying once.",
-                            getattr(retry_err, "status", "UNAVAILABLE"),
+                            "Gemini model=%s timed out; failing over to %s.",
+                            m_name,
+                            candidate_models[idx + 1],
                         )
-                        await asyncio.sleep(1.5)
+                        continue
+                    raise
+                except genai_errors.APIError as retry_err:
+                    last_exc = retry_err
+                    code_val = getattr(retry_err, "code", None)
+                    if code_val in (503, 429) and idx < len(candidate_models) - 1:
+                        logger.warning(
+                            "Gemini model=%s transient %s; failing over to %s.",
+                            m_name,
+                            code_val,
+                            candidate_models[idx + 1],
+                        )
+                        await asyncio.sleep(0.8)
                         continue
                     raise
 
             reply_text = (getattr(response, "text", None) or "").strip()
             if not reply_text:
-                logger.warning("Gemini API returned empty text response (model=%s).", model_name)
+                logger.warning("Gemini API returned empty text response (model=%s).", active_model)
                 raise AIServiceError(
                     502,
                     "Trợ lý AI chưa thể tạo phản hồi phù hợp lúc này. Vui lòng thử diễn đạt lại hoặc gửi lại.",
@@ -186,7 +216,7 @@ class AIService:
                 "reply": reply_text,
                 "is_crisis_signal": False,
                 "emergency_contacts": None,
-                "model": model_name,
+                "model": active_model,
             }
         except AIServiceError:
             raise
