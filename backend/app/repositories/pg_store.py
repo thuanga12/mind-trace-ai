@@ -465,6 +465,7 @@ COLLECTION_SPECS: Dict[str, CollectionSpec] = {
             "reflection_text": "reflection_text",
             "created_at": "created_at",
         },
+        aliases=(("text", "reflection_text"),),
     ),
     "emotion_checkins": CollectionSpec(
         model=PGEmotionCheckin,
@@ -827,6 +828,10 @@ class PGCollectionAdapter:
             col_values.setdefault("full_name", "")
             col_values.setdefault("birth_date", "")
             col_values.setdefault("life_path_number", 1)
+        elif self.name == "research_text_samples":
+            col_values["participant_code"] = str(col_values.get("participant_code") or f"P-{doc_id[:12].upper()}")
+            col_values["questionnaire_code"] = str(col_values.get("questionnaire_code") or "DASS-21")
+            col_values["reflection_text"] = str(col_values.get("reflection_text") or "")
 
         for k, v in work.items():
             if k not in mapped_keys:
