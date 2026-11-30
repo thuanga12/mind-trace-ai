@@ -21,6 +21,16 @@ class MongoDBManager:
     db_name: str = "mind_trace_ai"
     is_connected: bool = False
     connection_error: Optional[str] = None
+    _pg_adapter = None
+    _pg_adapter_override = None
+
+    @classmethod
+    def set_pg_adapter_override(cls, adapter) -> None:
+        cls._pg_adapter_override = adapter
+
+    @classmethod
+    def _is_pg_mode(cls) -> bool:
+        return settings.DATABASE_BACKEND.strip().lower() in {"postgresql", "postgres", "pg", "sql"}
 
     @classmethod
     async def connect(cls):
@@ -115,6 +125,15 @@ class MongoDBManager:
 
     @classmethod
     def get_db(cls):
+        if cls._is_pg_mode():
+            if cls._pg_adapter_override is not None:
+                return cls._pg_adapter_override
+            if cls._pg_adapter is None:
+                from app.core.database import SessionLocal
+                from app.repositories.pg_store import PGDatabaseAdapter
+
+                cls._pg_adapter = PGDatabaseAdapter(SessionLocal)
+            return cls._pg_adapter
         if not cls.is_connected or not cls.client:
             raise RuntimeError(
                 cls.connection_error

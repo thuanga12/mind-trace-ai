@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     ANALYTICS_SECRET: str = ""
 
     # Database Selection & PostgreSQL Configuration
-    DATABASE_BACKEND: str = "mongodb"  # "mongodb" | "postgresql"
+    DATABASE_BACKEND: str = "postgresql"  # "postgresql" | "mongodb"
     DATABASE_URL: str = "sqlite:///./mind_trace.db"
     POSTGRES_TEST_DATABASE_URL: str = ""
     POSTGRES_SERVER: str = "localhost"

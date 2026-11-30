@@ -31,8 +31,11 @@ from app.api.v1.social_messenger import router as social_messenger_router
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize relational database schema (SQLite / legacy)
-Base.metadata.create_all(bind=engine)
+# Initialize database schema
+if is_pg_backend():
+    PGBase.metadata.create_all(bind=engine)
+else:
+    Base.metadata.create_all(bind=engine)
 
 
 @asynccontextmanager

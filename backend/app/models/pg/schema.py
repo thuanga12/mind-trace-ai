@@ -756,3 +756,20 @@ class PGAnalyticsUserSnapshot(PGBase):
     journal_count = Column(Integer, nullable=False, default=0)
     policy_version = Column(String(32), nullable=True)
     synced_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGCollectionExtra(PGBase):
+    """Stores auxiliary/extended JSONB attributes and media upload metadata alongside normalized PG tables."""
+
+    __tablename__ = "pg_collection_extras"
+    __table_args__ = (
+        UniqueConstraint("collection_name", "doc_id", name="uq_pg_extra_coll_doc"),
+        Index("ix_pg_extra_coll", "collection_name"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    collection_name = Column(String(64), nullable=False)
+    doc_id = Column(String(64), nullable=False)
+    extra_json = Column(JSONBCompat, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
