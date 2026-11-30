@@ -773,3 +773,114 @@ class PGCollectionExtra(PGBase):
     extra_json = Column(JSONBCompat, nullable=False, default=dict)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+# ============================================================
+# 21. ADAPTIVE WELLNESS PLAN (BASELINE, DAILY, WEEKLY, MONTHLY, VERSIONS)
+# ============================================================
+
+class PGWellnessPlan(PGBase):
+    """User's adaptive baseline plan with weekly & monthly goals (non-diagnostic)."""
+
+    __tablename__ = "wellness_plans"
+    __table_args__ = (
+        Index("ix_wellness_plans_user_status", "user_id", "status"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    status = Column(String(24), nullable=False, default="active")  # active | paused
+    current_version = Column(Integer, nullable=False, default=1)
+    needs_profile_json = Column(JSONBCompat, nullable=False, default=dict)
+    baseline_plan_json = Column(JSONBCompat, nullable=False, default=dict)
+    weekly_goals_json = Column(JSONBCompat, nullable=False, default=list)
+    monthly_goals_json = Column(JSONBCompat, nullable=False, default=list)
+    last_weekly_review_at = Column(DateTime(timezone=True), nullable=True)
+    last_monthly_review_at = Column(DateTime(timezone=True), nullable=True)
+    paused_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGWellnessPlanVersion(PGBase):
+    """Immutable version history snapshots so swapping or adjusting never loses history."""
+
+    __tablename__ = "wellness_plan_versions"
+    __table_args__ = (
+        Index("ix_wellness_plan_versions_user_ver", "user_id", "version_number"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    plan_id = Column(String(36), ForeignKey("wellness_plans.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    version_number = Column(Integer, nullable=False)
+    change_source = Column(String(40), nullable=False, default="baseline")
+    summary_vi = Column(Text, nullable=False, default="")
+    snapshot_json = Column(JSONBCompat, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGWellnessDailyPlan(PGBase):
+    """Dynamic daily plan adapted to user's self-reported mood, energy & available time."""
+
+    __tablename__ = "wellness_daily_plans"
+    __table_args__ = (
+        UniqueConstraint("user_id", "local_day", name="uq_wellness_daily_user_day"),
+        Index("ix_wellness_daily_user_day", "user_id", "local_day"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    plan_id = Column(String(36), ForeignKey("wellness_plans.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    local_day = Column(String(10), nullable=False)  # YYYY-MM-DD (Asia/Ho_Chi_Minh)
+    status = Column(String(24), nullable=False, default="active")  # active | low_energy_rest | paused
+    mood_score = Column(Integer, nullable=True)
+    mood_label = Column(String(64), nullable=True)
+    energy_level = Column(Integer, nullable=True)  # 1..5
+    available_minutes = Column(Integer, nullable=True)
+    activities_json = Column(JSONBCompat, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGWellnessActivityFeedback(PGBase):
+    """Records user feedback on each activity (completed, swapped, skipped, paused & fit rating)."""
+
+    __tablename__ = "wellness_activity_feedback"
+    __table_args__ = (
+        Index("ix_wellness_feedback_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    daily_plan_id = Column(String(36), ForeignKey("wellness_daily_plans.id", ondelete="SET NULL"), nullable=True)
+    local_day = Column(String(10), nullable=False)
+    activity_id = Column(String(64), nullable=False)
+    activity_title = Column(String(255), nullable=False)
+    outcome = Column(String(24), nullable=False)  # completed | swapped | skipped | paused
+    fit_rating = Column(String(24), nullable=True)  # helpful | too_hard | not_relevant | neutral
+    reflection_note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGWellnessPlanAdjustment(PGBase):
+    """Pending or resolved adjustment proposals — never mutates active plan without user confirmation."""
+
+    __tablename__ = "wellness_plan_adjustments"
+    __table_args__ = (
+        Index("ix_wellness_adj_user_status", "user_id", "status", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    plan_id = Column(String(36), ForeignKey("wellness_plans.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    proposal_type = Column(String(32), nullable=False)  # daily_adapt | weekly_review | monthly_review
+    status = Column(String(24), nullable=False, default="pending")  # pending | applied | swapped | kept_current
+    local_day = Column(String(10), nullable=True)
+    reason_vi = Column(Text, nullable=False)
+    reflection_prompt_vi = Column(Text, nullable=True)
+    proposed_payload_json = Column(JSONBCompat, nullable=False, default=dict)
+    safety_flags_json = Column(JSONBCompat, nullable=True)
+    ai_generated = Column(Boolean, nullable=False, default=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)

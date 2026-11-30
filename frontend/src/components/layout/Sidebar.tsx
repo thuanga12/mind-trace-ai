@@ -72,6 +72,13 @@ export function Sidebar() {
           badge: "DASS-21",
           badgeColor: isLight ? "bg-[#326F65] text-white" : "bg-[#75B8AC] text-[#111B27]",
         },
+        {
+          name: "Lộ trình chăm sóc",
+          href: "/wellness-plan",
+          icon: HeartHandshake,
+          badge: "Thích ứng",
+          badgeColor: isLight ? "bg-[#DCEDE6] text-[#28594F]" : "bg-[#1E3634] text-[#CBEAE2]",
+        },
         { name: "Phân tích cảm xúc AI", href: "/ai-analysis", icon: Sparkles },
         { name: "Nhật ký cảm xúc", href: "/journal", icon: BookOpen },
         { name: "Lịch sử phân tích", href: "/history", icon: History },
