@@ -217,6 +217,45 @@ async def test_full_platform_zero_mongodb_e2e(tmp_path: Path, monkeypatch: pytes
             read_msg = await adapter.ai_messages.find_one({"_id": msg_res.inserted_id})
             assert read_msg is not None
             assert read_msg["content"] == "PRIVATE_AI_COMPANION_TEXT"
+
+            # 9. Project B Privacy & Consents API + PII redaction + AI Gateway Audit
+            c_get = await client.get("/api/v1/me/consents", headers=headers)
+            assert c_get.status_code == 200
+            assert c_get.json()["ai_sharing"] is True
+
+            c_put = await client.put(
+                "/api/v1/me/consents",
+                headers=headers,
+                json={"analytics": False, "ai_sharing": True},
+            )
+            assert c_put.status_code == 200
+            assert c_put.json()["analytics"] is False
+
+            exp = await client.get("/api/v1/me/export", headers=headers)
+            assert exp.status_code == 200
+            assert exp.json()["user"]["email"] == "e2e.pg@example.com"
+
+            from app.core.redaction import redact, scan
+            from app.repositories.ai_audit_repository import AIAuditRepository
+
+            raw_pii = "Email mình là test@gmail.com, SĐT 0912345678, CCCD 079098001234"
+            detected = scan(raw_pii)
+            assert set(detected) == {"email", "phone", "cccd"}
+            redacted = redact(raw_pii)
+            assert "test@gmail.com" not in redacted and "0912345678" not in redacted and "079098001234" not in redacted
+
+            with SessionLocal() as db:
+                audit_row = AIAuditRepository.record_audit(
+                    db,
+                    request_id="req-e2e-1",
+                    user_id=user_id,
+                    task_type="chat",
+                    provider="gemini",
+                    status="ok",
+                    detected_types=detected,
+                    sent_fields=["message"],
+                )
+                assert audit_row.user_id_hash is not None and user_id not in audit_row.user_id_hash
     finally:
         MongoDBManager.set_pg_adapter_override(None)
         app.dependency_overrides.pop(get_db, None)

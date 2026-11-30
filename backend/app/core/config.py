@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     FIELD_ENCRYPTION_KEY: str = ""
     BLIND_INDEX_KEY: str = ""
     ANALYTICS_SECRET: str = ""
+    AUDIT_HASH_KEY: str = ""
+    CURSOR_SIGNING_KEY: str = ""
+    IDEMPOTENCY_SECRET: str = ""
 
     # Database Selection & PostgreSQL Configuration
     DATABASE_BACKEND: str = "postgresql"  # "postgresql" | "mongodb"

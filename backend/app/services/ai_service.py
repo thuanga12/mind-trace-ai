@@ -9,6 +9,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
 from app.core.config import settings
+from app.core.redaction import redact as redact_pii, scan as scan_pii
 from app.services.crisis_service import CrisisService
 
 logger = logging.getLogger(__name__)
@@ -103,13 +104,16 @@ class AIService:
 
         model_name = cls.get_active_gemini_model()
 
-        # Step 3: Build bounded, role-normalized multi-turn contents (no journal/screening data)
+        # Step 3: Redact direct PII (email, CCCD, phone, DOB, address) before calling Gemini
+        safe_message = redact_pii(clean_message)
+
+        # Build bounded, role-normalized multi-turn contents (no journal/screening data)
         # Gemini expects alternating user/model turns starting with "user".
         normalized_turns: List[Dict[str, str]] = []
         if conversation_history:
             for turn in conversation_history[-MAX_CONTEXT_TURNS:]:
                 role_raw = str(turn.get("role", "")).lower()
-                text_val = str(turn.get("content", "")).strip()
+                text_val = redact_pii(str(turn.get("content", "")).strip())
                 if not text_val:
                     continue
                 gemini_role = "model" if role_raw in ("assistant", "model", "companion") else "user"
@@ -122,9 +126,9 @@ class AIService:
                     normalized_turns.append({"role": gemini_role, "text": bounded_text})
 
         if normalized_turns and normalized_turns[-1]["role"] == "user":
-            normalized_turns[-1]["text"] = f"{normalized_turns[-1]['text']}\n{clean_message}"
+            normalized_turns[-1]["text"] = f"{normalized_turns[-1]['text']}\n{safe_message}"
         else:
-            normalized_turns.append({"role": "user", "text": clean_message})
+            normalized_turns.append({"role": "user", "text": safe_message})
 
         contents: List[genai_types.Content] = [
             genai_types.Content(

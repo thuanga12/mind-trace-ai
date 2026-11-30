@@ -27,6 +27,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.professional import router as pro_portal_router
 from app.api.v1.consultation_chat import router as consultation_chat_router
 from app.api.v1.social_messenger import router as social_messenger_router
+from app.api.v1.consents import router as consents_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -88,6 +89,7 @@ app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(pro_portal_router, prefix=settings.API_V1_STR)
 app.include_router(consultation_chat_router, prefix=settings.API_V1_STR)
 app.include_router(social_messenger_router, prefix=settings.API_V1_STR)
+app.include_router(consents_router, prefix=settings.API_V1_STR)
 
 
 @app.get("/health")
