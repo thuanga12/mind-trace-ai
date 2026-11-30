@@ -301,10 +301,13 @@ def migrate_dataset(
         if not raw_id:
             inc("orphans_skipped", "professionals")
             continue
-        # Preserve readable pro IDs if <=64 chars, otherwise UUID v5
-        pg_id = mongo_id_to_uuid("professionals", raw_id)
+        # Preserve readable pro IDs if present, and map BOTH _id and custom `id` field
+        custom_id = str(doc.get("id")).strip() if doc.get("id") else None
+        pg_id = custom_id if (custom_id and len(custom_id) <= 64) else mongo_id_to_uuid("professionals", raw_id)
         pro_id_map[raw_id] = pg_id
         pro_id_map[pg_id] = pg_id
+        if custom_id:
+            pro_id_map[custom_id] = pg_id
         mapped_uid = resolve_user(doc.get("user_id")) if doc.get("user_id") else None
 
         if dry_run:
@@ -1082,28 +1085,51 @@ MONGO_COLLECTIONS: Tuple[str, ...] = (
 
 def load_mongo_collections(mongo_uri: str, db_name: str) -> Dict[str, List[Dict[str, Any]]]:
     """Read-only snapshot load from MongoDB."""
+    import certifi
     from pymongo import MongoClient
 
-    client = MongoClient(mongo_uri, serverSelectionTimeoutMS=10000)
+    kwargs: Dict[str, Any] = {"serverSelectionTimeoutMS": 10000}
+    if "mongodb+srv://" in mongo_uri or "tls=true" in mongo_uri.lower():
+        kwargs["tlsCAFile"] = certifi.where()
+
+    client = MongoClient(mongo_uri, **kwargs)
     try:
         mdb = client[db_name]
         data: Dict[str, List[Dict[str, Any]]] = {}
         for coll_name in MONGO_COLLECTIONS:
-            data[coll_name] = list(mdb[coll_name].find({}))
-            logger.info("Loaded MongoDB collection '%s': %d documents", coll_name, len(data[coll_name]))
+            docs = list(mdb[coll_name].find({}))
+            # Project A stores journals in MongoDB collection 'journals'
+            if coll_name == "journal_entries":
+                docs = docs + list(mdb["journals"].find({}))
+            data[coll_name] = docs
+            logger.info("Loaded MongoDB collection '%s': %d documents", coll_name, len(docs))
         return data
     finally:
         client.close()
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Migrate Mind Trace AI data from MongoDB to PostgreSQL.")
+    from app.core.config import settings
+
+    parser = argparse.ArgumentParser(description="Migrate Mind Trace AI data from MongoDB to PostgreSQL/SQLAlchemy.")
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument("--dry-run", action="store_true", default=True, help="Validate & report only (default).")
-    mode_group.add_argument("--apply", action="store_true", default=False, help="Apply migration into PostgreSQL.")
-    parser.add_argument("--mongo-uri", default=os.getenv("MONGODB_URI", ""), help="MongoDB connection URI (read-only).")
-    parser.add_argument("--mongo-db", default=os.getenv("MONGODB_DB_NAME", "mind_trace_ai"), help="MongoDB DB name.")
-    parser.add_argument("--pg-url", default=os.getenv("DATABASE_URL", ""), help="Target PostgreSQL SQLAlchemy URL.")
+    mode_group.add_argument("--apply", action="store_true", default=False, help="Apply migration into SQL database.")
+    parser.add_argument(
+        "--mongo-uri",
+        default=os.getenv("MONGODB_URI") or settings.MONGODB_URI,
+        help="MongoDB connection URI (read-only).",
+    )
+    parser.add_argument(
+        "--mongo-db",
+        default=os.getenv("MONGODB_DB_NAME") or settings.MONGODB_DB_NAME or "mind_trace_ai",
+        help="MongoDB DB name.",
+    )
+    parser.add_argument(
+        "--pg-url",
+        default=os.getenv("DATABASE_URL") or settings.DATABASE_URL,
+        help="Target PostgreSQL/SQLite SQLAlchemy URL.",
+    )
     parser.add_argument("--report-out", default="", help="Optional path to write sanitized JSON reconciliation report.")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
