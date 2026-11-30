@@ -67,6 +67,7 @@ export default function CompanionPage() {
 
   const [inputText, setInputText] = useState("");
   const [saveHistory, setSaveHistory] = useState<boolean>(true);
+  const [shareWellnessContext, setShareWellnessContext] = useState<boolean>(true);
   const [isLoadingConvs, setIsLoadingConvs] = useState<boolean>(true);
   const [isLoadingMsgs, setIsLoadingMsgs] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
@@ -213,6 +214,7 @@ export default function CompanionPage() {
           message: clean,
           conversation_id: saveHistory ? activeConversationId : null,
           save_history: saveHistory,
+          include_wellness_context: shareWellnessContext,
           ephemeral_history: ephemeralHistory,
         }),
       });
@@ -303,8 +305,26 @@ export default function CompanionPage() {
           </div>
         </div>
 
-        {/* Save History Opt-out Toggle & New Chat */}
+        {/* Save History, Wellness Context Opt-in Toggle & New Chat */}
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShareWellnessContext((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all ${
+              shareWellnessContext
+                ? "bg-[#171329] border-[#49C8DC]/50 text-[#49C8DC]"
+                : "bg-[#171329] border-[#302848] text-[#A6A0BF]"
+            }`}
+            title={
+              shareWellnessContext
+                ? "Đang cho phép AI tham khảo tóm tắt DASS-21 & Lộ trình hôm nay (bấm để tắt)"
+                : "Chưa chia sẻ DASS-21 & Lộ trình với AI (bấm để bật)"
+            }
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{shareWellnessContext ? "Chia sẻ DASS-21 & Lộ trình: BẬT" : "Chia sẻ DASS-21 & Lộ trình: TẮT"}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -343,7 +363,13 @@ export default function CompanionPage() {
       <div className="p-3 rounded-xl bg-[#171329] border border-[#302848] flex items-start gap-2.5 text-[11px] text-[#A6A0BF]">
         <Info className="w-4 h-4 text-[#49C8DC] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          <strong className="text-[#F7F5FF]">Minh bạch dữ liệu & An toàn:</strong> Nội dung trò chuyện trong khung này được xử lý bởi dịch vụ AI bên ngoài (<strong>Google Gemini</strong>). Hệ thống <strong>không tự động gửi</strong> nhật ký cảm xúc hay kết quả sàng lọc tâm lý của bạn sang AI. Trợ lý AI không phải bác sĩ và không thay thế chẩn đoán hay điều trị y khoa.
+          <strong className="text-[#F7F5FF]">Minh bạch dữ liệu & An toàn:</strong> Nội dung trò chuyện trong khung này được xử lý bởi dịch vụ AI bên ngoài (<strong>Google Gemini</strong>).{" "}
+          {shareWellnessContext ? (
+            <>Bạn đang <strong>bật chia sẻ tóm tắt DASS-21 & Lộ trình hôm nay</strong> (không kèm danh tính/nhật ký) để AI gợi ý sát hơn — có thể tắt bất cứ lúc nào.</>
+          ) : (
+            <>Hệ thống <strong>không gửi</strong> nhật ký cảm xúc, kết quả DASS-21 hay lộ trình sang AI.</>
+          )}{" "}
+          Trợ lý AI không phải bác sĩ và không thay thế chẩn đoán hay điều trị y khoa.
         </p>
       </div>
 

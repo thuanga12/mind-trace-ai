@@ -1,11 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
 from bson import ObjectId, errors as bson_errors
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.deps import get_current_user, get_current_user_optional, MongoUser
+from app.core.deps import get_current_user, get_current_user_optional, get_db, is_pg_backend, MongoUser
 from app.core.mongodb import MongoDBManager
 from app.schemas.schemas import (
     EmotionAnalysisRequest,
@@ -13,6 +14,7 @@ from app.schemas.schemas import (
     AIAnalysisOut,
 )
 from app.services.ai_service import AIService, AIServiceError, MAX_CHAT_INPUT_CHARS
+from app.services.wellness_service import AdaptiveWellnessService
 
 router = APIRouter(prefix="/ai", tags=["AI Intelligence"])
 
@@ -30,6 +32,8 @@ class CompanionChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=MAX_CHAT_INPUT_CHARS)
     conversation_id: Optional[str] = None
     save_history: bool = True
+    # Opt-in: only include sanitized DASS-21 & Wellness Plan summary when user explicitly enables it
+    include_wellness_context: bool = False
     # Used only when save_history=False so ephemeral sessions still keep multi-turn context
     ephemeral_history: Optional[List[EphemeralTurn]] = Field(default=None, max_length=20)
 
@@ -169,16 +173,58 @@ async def get_user_ai_results(
 #    (Completely isolated from USER <-> PROFESSIONAL chat)
 # ============================================================
 
+def _build_wellness_context_summary(sql_db: Session, user_id: str) -> Optional[str]:
+    """Build a sanitized, non-PII summary of latest DASS-21 + today's Adaptive Wellness Plan."""
+    try:
+        overview = AdaptiveWellnessService.get_full_overview(sql_db, user_id)
+    except Exception:
+        return None
+
+    parts: List[str] = []
+    dass_list = (overview.get("monthly_review") or {}).get("dass_history") or []
+    if dass_list:
+        latest = dass_list[0]
+        code = latest.get("questionnaire_code") or "DASS-21"
+        score = latest.get("score")
+        max_score = latest.get("max_score")
+        label = latest.get("severity_label_vi") or latest.get("severity_level") or "Đã ghi nhận"
+        score_str = f"{score}/{max_score}" if score is not None and max_score else "N/A"
+        parts.append(f"- Kết quả sàng lọc gần nhất ({code}): mức '{label}' (điểm tham khảo: {score_str}).")
+    else:
+        parts.append("- Chưa có kết quả bài sàng lọc DASS-21 gần đây.")
+
+    daily = overview.get("daily_plan") or {}
+    acts = daily.get("activities") or []
+    if acts:
+        act_lines = [
+            f"  * {a.get('title')} ({a.get('duration_minutes')} phút, trạng thái: {a.get('status', 'pending')})"
+            for a in acts[:5]
+        ]
+        parts.append(
+            f"- Lộ trình hôm nay ({daily.get('local_day')}, trạng thái: {daily.get('status')}, "
+            f"năng lượng: {daily.get('energy_level', 3)}/5, quỹ thời gian: {daily.get('available_minutes', 10)} phút):\n"
+            + "\n".join(act_lines)
+        )
+
+    weekly_goals = (overview.get("plan") or {}).get("weekly_goals") or []
+    if weekly_goals:
+        parts.append("- Mục tiêu tuần này: " + "; ".join(str(g.get("title") or "") for g in weekly_goals[:3]))
+
+    return "\n".join(parts) if parts else None
+
+
 @router.post("/chat", response_model=CompanionChatResponse)
 async def chat_companion(
     req: CompanionChatRequest,
     current_user: MongoUser = Depends(get_current_user),
+    sql_db: Session = Depends(get_db),
 ):
     """
     Send a message to the real Gemini AI Companion.
     - Supports multi-turn context.
     - Enforces per-user rate limiting.
     - Supports opt-out `save_history=False` (nothing written to ai_conversations / ai_messages).
+    - Supports opt-in `include_wellness_context=True` to reference latest DASS-21 & Wellness Plan.
     - Never falls back to mock if Gemini fails.
     """
     clean_message = req.message.strip()
@@ -186,7 +232,7 @@ async def chat_companion(
         raise HTTPException(status_code=400, detail="Nội dung tin nhắn không được để trống.")
 
     db = MongoDBManager.get_db()
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     # Rate-limit check per user (windowed count in ai_chat_usage)
     window_start = now - timedelta(minutes=settings.AI_CHAT_RATE_LIMIT_WINDOW_MINUTES)
@@ -242,11 +288,17 @@ async def chat_companion(
     # Record usage timestamp (no sensitive prompt text stored in usage table)
     await db.ai_chat_usage.insert_one({"user_id": current_user.id, "created_at": now})
 
+    # Build sanitized opt-in wellness context ONLY when user explicitly opted in
+    wellness_ctx: Optional[str] = None
+    if req.include_wellness_context and is_pg_backend():
+        wellness_ctx = _build_wellness_context_summary(sql_db, current_user.id)
+
     # Call real Gemini AI Service (never silently falls back to mock!)
     try:
         chat_result = await AIService.chat_companion_async(
             message=clean_message,
             conversation_history=context_history,
+            wellness_context=wellness_ctx,
         )
     except AIServiceError as ai_err:
         raise HTTPException(status_code=ai_err.status_code, detail=ai_err.detail)

@@ -60,6 +60,7 @@ class AIService:
         cls,
         message: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
+        wellness_context: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Real multi-turn conversational chat using official `google-genai` async SDK.
@@ -146,8 +147,20 @@ class AIService:
                 api_key=api_key,
                 http_options=genai_types.HttpOptions(api_version="v1beta"),
             )
+            effective_system_instruction = COMPANION_SYSTEM_INSTRUCTION
+            if wellness_context and wellness_context.strip():
+                effective_system_instruction = (
+                    f"{COMPANION_SYSTEM_INSTRUCTION}\n\n"
+                    "--- NGỮ CẢNH NGƯỜI DÙNG CHỦ ĐỘNG CHIA SẺ (CHỈ ĐỂ THAM KHẢO, KHÔNG CHẨN ĐOÁN) ---\n"
+                    f"{redact_pii(wellness_context.strip())}\n"
+                    "Hướng dẫn khi trả lời với ngữ cảnh này:\n"
+                    "- Có thể nhắc nhẹ kết quả sàng lọc DASS-21 và các hoạt động trong lộ trình hôm nay một cách ấm áp, dễ hiểu.\n"
+                    "- Nhấn mạnh kết quả DASS-21 chỉ mang tính sàng lọc tham khảo (không phải chẩn đoán y khoa, không dán nhãn tiêu cực).\n"
+                    "- Không tự ý ghi đè lộ trình; nhắc người dùng có thể tự điều chỉnh tại trang Lộ trình chăm sóc (/wellness-plan) hoặc kết nối chuyên gia (/experts) bất cứ lúc nào."
+                )
+
             config = genai_types.GenerateContentConfig(
-                system_instruction=COMPANION_SYSTEM_INSTRUCTION,
+                system_instruction=effective_system_instruction,
                 temperature=0.7,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
                 thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
@@ -167,7 +180,7 @@ class AIService:
                     if m_name == "gemini-2.0-flash":
                         # gemini-2.0-flash does not accept thinking_config
                         m_config = genai_types.GenerateContentConfig(
-                            system_instruction=COMPANION_SYSTEM_INSTRUCTION,
+                            system_instruction=effective_system_instruction,
                             temperature=0.7,
                             max_output_tokens=MAX_OUTPUT_TOKENS,
                         )
