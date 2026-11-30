@@ -6,8 +6,10 @@ import logging
 
 from app.core.config import settings
 from app.core.database import engine, Base
+from app.core.deps import is_pg_backend
 from app.core.mongodb import MongoDBManager
 from app.models import *  # import all models to register metadata
+from app.models.pg import PGBase  # register unified PostgreSQL metadata
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.questionnaires import router as questionnaires_router
@@ -35,13 +37,18 @@ Base.metadata.create_all(bind=engine)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Connect to MongoDB Atlas and verify index
-    logger.info("Khởi chạy ứng dụng: Đang kết nối cơ sở dữ liệu MongoDB Atlas...")
-    await MongoDBManager.connect()
-    yield
-    # Shutdown: Close MongoDB connection pool
-    logger.info("Dừng ứng dụng: Đang đóng kết nối MongoDB Atlas...")
-    await MongoDBManager.close()
+    if is_pg_backend():
+        logger.info("Khởi chạy ứng dụng ở chế độ PostgreSQL (SQLAlchemy 2.0) — không kết nối MongoDB.")
+        yield
+        logger.info("Dừng ứng dụng PostgreSQL.")
+    else:
+        # Startup: Connect to MongoDB Atlas and verify index
+        logger.info("Khởi chạy ứng dụng: Đang kết nối cơ sở dữ liệu MongoDB Atlas...")
+        await MongoDBManager.connect()
+        yield
+        # Shutdown: Close MongoDB connection pool
+        logger.info("Dừng ứng dụng: Đang đóng kết nối MongoDB Atlas...")
+        await MongoDBManager.close()
 
 
 app = FastAPI(
@@ -86,6 +93,7 @@ def health_check():
         "status": "healthy",
         "service": settings.PROJECT_NAME,
         "version": "1.0.0",
+        "database_backend": settings.DATABASE_BACKEND,
         "ai_provider": settings.AI_PROVIDER,
     }
 
