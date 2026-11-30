@@ -1,0 +1,758 @@
+"""Unified PostgreSQL SQLAlchemy 2.0 schema for Mind Trace AI.
+
+Covers all 20 domain groups across Project A + Project B:
+1. Identity & Auth (users, refresh_tokens, identity_vault)
+2. User Profile (user_profiles)
+3. Roles & Permissions (users.role CHECK constraint)
+4. Professional Profiles (professionals, professional_verifications, professional_client_notes)
+5. Appointments & Availability (appointments)
+6. Consultation Chat 1-1 (consultation_conversations, consultation_conversation_appointments, consultation_messages)
+7. Social Messenger (friendships, direct_messages)
+8. AI Companion (ai_conversations, ai_messages, ai_chat_usage, ai_gateway_audit)
+9. DASS-21 & Screening (screening_results, incomplete_screenings, research_samples)
+10. Emotion Check-ins (emotion_checkins with local_day & tz_name)
+11. AI Emotion Analyses (ai_analyses)
+12. Journals (journal_entries with Fernet field encryption)
+13-14. Community & Pre-Moderation (community_posts, community_comments, community_reactions, community_reports)
+15. Notifications (notifications, device_tokens)
+16. VIP Accounts & Orders (vip_orders + users VIP fields)
+17. Tarot (tarot_readings, tarot_daily_usage)
+18. Numerology (numerology_records)
+19. Audit & Idempotency (audit_logs, idempotency_keys)
+20. Privacy & Consent (user_consents, expert_consents, analytics_user_snapshots)
+"""
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from app.models.pg.base import JSONBCompat, PGBase, generate_uuid, utc_now
+
+
+# ============================================================
+# 1-3. IDENTITY, AUTH, ROLES & PROFILE
+# ============================================================
+
+class PGUser(PGBase):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('USER', 'PROFESSIONAL', 'MODERATOR', 'ADMIN', 'ANALYST')",
+            name="ck_users_role_valid",
+        ),
+        Index("ix_users_role_active", "role", "is_active"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    email_blind_index = Column(String(64), unique=True, index=True, nullable=True)
+    full_name = Column(String(255), nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    role = Column(String(20), nullable=False, default="USER")
+    is_active = Column(Boolean, nullable=False, default=True)
+    is_verified = Column(Boolean, nullable=False, default=False)
+    is_vip = Column(Boolean, nullable=False, default=False)
+    vip_status = Column(String(20), nullable=False, default="free")
+    vip_expires_at = Column(DateTime(timezone=True), nullable=True)
+    avatar_url = Column(String(500), nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    profile = relationship("PGUserProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    identity_vault = relationship("PGIdentityVault", back_populates="user", uselist=False, cascade="all, delete-orphan")
+
+
+class PGUserProfile(PGBase):
+    __tablename__ = "user_profiles"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    phone = Column(String(50), nullable=True)
+    date_of_birth = Column(String(32), nullable=True)
+    age = Column(Integer, nullable=True)
+    address = Column(String(500), nullable=True)
+    gender = Column(String(32), nullable=True)
+    bio = Column(Text, nullable=True)
+    avatar_url = Column(String(500), nullable=True)
+    consent_health_data = Column(Boolean, nullable=False, default=True)
+    consent_anonymized_analytics = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    user = relationship("PGUser", back_populates="profile")
+
+
+class PGIdentityVault(PGBase):
+    __tablename__ = "identity_vault"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=False)
+    full_name_encrypted = Column(Text, nullable=True)
+    email_encrypted = Column(Text, nullable=True)
+    phone_encrypted = Column(Text, nullable=True)
+    national_id_encrypted = Column(Text, nullable=True)
+    date_of_birth_encrypted = Column(Text, nullable=True)
+    address_encrypted = Column(Text, nullable=True)
+    key_version = Column(String(20), nullable=False, default="v1")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    user = relationship("PGUser", back_populates="identity_vault")
+
+
+class PGRefreshToken(PGBase):
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (
+        Index("ix_refresh_tokens_user_expires", "user_id", "expires_at"),
+        Index("ix_refresh_tokens_family", "family_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    family_id = Column(String(36), nullable=False)
+    platform = Column(String(20), nullable=False, default="web")
+    is_revoked = Column(Boolean, nullable=False, default=False)
+    replaced_by_id = Column(String(36), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 4-5. PROFESSIONALS, VERIFICATIONS, APPOINTMENTS & NOTES
+# ============================================================
+
+class PGProfessional(PGBase):
+    __tablename__ = "professionals"
+    __table_args__ = (
+        Index("ix_professionals_verified", "is_verified"),
+    )
+
+    id = Column(String(64), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True)
+    full_name = Column(String(255), nullable=False)
+    title = Column(String(255), nullable=False, default="")
+    specialty = Column(String(255), nullable=True)
+    hospital = Column(String(255), nullable=True)
+    bio = Column(Text, nullable=False, default="")
+    hourly_rate = Column(String(100), nullable=True)
+    consultation_fee = Column(Integer, nullable=True)
+    specializations = Column(JSONBCompat, nullable=True)
+    available_slots = Column(JSONBCompat, nullable=True)
+    experience_years = Column(Integer, nullable=False, default=0)
+    rating = Column(Float, nullable=False, default=5.0)
+    reviews_count = Column(Integer, nullable=False, default=0)
+    avatar_url = Column(String(500), nullable=True)
+    is_verified = Column(Boolean, nullable=False, default=False)
+    is_demonstration_data = Column(Boolean, nullable=False, default=False)
+    legacy_mongo_id = Column(String(64), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGProfessionalVerification(PGBase):
+    __tablename__ = "professional_verifications"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    professional_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), unique=True, nullable=False)
+    license_number = Column(String(120), nullable=False)
+    issuing_authority = Column(String(255), nullable=False)
+    verification_status = Column(String(32), nullable=False, default="pending")
+    reviewed_by = Column(String(36), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGAppointment(PGBase):
+    __tablename__ = "appointments"
+    __table_args__ = (
+        Index("ix_appointments_user_status_created", "user_id", "status", "created_at"),
+        Index("ix_appointments_pro_status", "professional_id", "status"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    professional_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), nullable=False)
+    scheduled_time = Column(String(100), nullable=False)
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    format = Column(String(50), nullable=False, default="online")
+    status = Column(String(32), nullable=False, default="confirmed")
+    notes = Column(Text, nullable=True)
+    is_demonstration_data = Column(Boolean, nullable=False, default=False)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGProfessionalClientNote(PGBase):
+    __tablename__ = "professional_client_notes"
+    __table_args__ = (
+        Index("ix_pro_client_notes_pro_client", "professional_id", "client_user_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    professional_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), nullable=False)
+    client_user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    note = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 6. CONSULTATION CHAT (1-ON-1 DEDUPLICATED)
+# ============================================================
+
+class PGConsultationConversation(PGBase):
+    __tablename__ = "consultation_conversations"
+    __table_args__ = (
+        UniqueConstraint("user_id", "professional_id", name="uq_consultation_conv_user_pro"),
+        Index("ix_consult_conv_last_msg", "last_message_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    professional_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), nullable=False)
+    last_message_at = Column(DateTime(timezone=True), nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGConsultationConversationAppointment(PGBase):
+    __tablename__ = "consultation_conversation_appointments"
+
+    conversation_id = Column(
+        String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    appointment_id = Column(
+        String(36), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True
+    )
+    linked_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGConsultationMessage(PGBase):
+    __tablename__ = "consultation_messages"
+    __table_args__ = (
+        Index("ix_consult_msgs_conv_created", "conversation_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    conversation_id = Column(
+        String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    sender_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    sender_role = Column(String(20), nullable=False, default="USER")
+    sender_name = Column(String(255), nullable=False, default="")
+    content = Column(Text, nullable=False)
+    is_read = Column(Boolean, nullable=False, default=False)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 7. SOCIAL MESSENGER & FRIENDSHIPS
+# ============================================================
+
+class PGFriendship(PGBase):
+    __tablename__ = "friendships"
+    __table_args__ = (
+        UniqueConstraint("pair_key", name="uq_friendship_pair_key"),
+        Index("ix_friendships_requester", "requester_id", "status"),
+        Index("ix_friendships_addressee", "addressee_id", "status"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    pair_key = Column(String(80), nullable=False)
+    requester_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    addressee_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGDirectMessage(PGBase):
+    __tablename__ = "direct_messages"
+    __table_args__ = (
+        Index("ix_direct_messages_pair_created", "pair_key", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    pair_key = Column(String(80), nullable=False)
+    sender_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    receiver_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    content = Column(Text, nullable=False)
+    is_read = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 8. AI COMPANION (GEMINI — ISOLATED FROM CONSULTATION CHAT)
+# ============================================================
+
+class PGAIConversation(PGBase):
+    __tablename__ = "ai_conversations"
+    __table_args__ = (
+        Index("ix_ai_conversations_user_updated", "user_id", "updated_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(255), nullable=False, default="Trò chuyện cùng Trợ lý AI")
+    message_count = Column(Integer, nullable=False, default=0)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGAIMessage(PGBase):
+    __tablename__ = "ai_messages"
+    __table_args__ = (
+        Index("ix_ai_messages_conv_created", "conversation_id", "created_at"),
+        Index("ix_ai_messages_crisis", "is_crisis_signal"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    conversation_id = Column(String(36), ForeignKey("ai_conversations.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(20), nullable=False)  # "user" | "assistant"
+    content = Column(Text, nullable=False)  # Fernet encrypted enc:v1:
+    is_crisis_signal = Column(Boolean, nullable=False, default=False)
+    model = Column(String(64), nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGAIChatUsage(PGBase):
+    __tablename__ = "ai_chat_usage"
+    __table_args__ = (
+        Index("ix_ai_chat_usage_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGAIGatewayAudit(PGBase):
+    __tablename__ = "ai_gateway_audit"
+    __table_args__ = (
+        Index("ix_ai_gateway_audit_created", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    request_id = Column(String(64), nullable=True)
+    user_id_hash = Column(String(64), nullable=True)
+    task_type = Column(String(32), nullable=False)
+    provider = Column(String(32), nullable=False)
+    status = Column(String(32), nullable=False)
+    detected_types = Column(JSONBCompat, nullable=True)
+    sent_fields = Column(JSONBCompat, nullable=True)
+    retention_until = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 9. DASS-21 & SCREENING
+# ============================================================
+
+class PGScreeningResult(PGBase):
+    __tablename__ = "screening_results"
+    __table_args__ = (
+        Index("ix_screening_results_user_created", "user_id", "created_at"),
+        Index("ix_screening_results_code", "questionnaire_code"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    questionnaire_code = Column(String(32), nullable=False)
+    questionnaire_version = Column(String(64), nullable=True)
+    scoring_version = Column(String(64), nullable=True)
+    recall_period = Column(String(64), nullable=True)
+    completion_status = Column(String(32), nullable=False, default="completed")
+    score = Column(Integer, nullable=True)
+    max_score = Column(Integer, nullable=False, default=42)
+    raw_score = Column(Integer, nullable=True)
+    converted_score = Column(Integer, nullable=True)
+    phq2_score = Column(Integer, nullable=True)
+    gad2_score = Column(Integer, nullable=True)
+    phq4_score = Column(Integer, nullable=True)
+    safety_answer = Column(Integer, nullable=True)
+    severity_level = Column(String(50), nullable=True)
+    severity_label_vi = Column(String(255), nullable=True)
+    interpretation_vi = Column(Text, nullable=True)
+    recommendations_json = Column(JSONBCompat, nullable=True)
+    answers_json = Column(JSONBCompat, nullable=True)
+    is_crisis_signal = Column(Boolean, nullable=False, default=False)
+    is_draft_instrument = Column(Boolean, nullable=False, default=False)
+    session_id = Column(String(64), nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGIncompleteScreening(PGBase):
+    __tablename__ = "incomplete_screenings"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    questionnaire_code = Column(String(32), nullable=False)
+    questionnaire_version = Column(String(64), nullable=True)
+    answers_json = Column(JSONBCompat, nullable=True)
+    safety_answer = Column(Integer, nullable=True)
+    reason = Column(String(64), nullable=False, default="incomplete")
+    session_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGResearchSample(PGBase):
+    __tablename__ = "research_samples"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    participant_code = Column(String(32), index=True, nullable=False)
+    screening_result_id = Column(String(36), ForeignKey("screening_results.id", ondelete="SET NULL"), nullable=True)
+    questionnaire_code = Column(String(32), nullable=False)
+    raw_score = Column(Integer, nullable=True)
+    converted_score = Column(Integer, nullable=True)
+    reflection_text = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 10-12. EMOTION CHECK-INS, AI ANALYSES & JOURNALS
+# ============================================================
+
+class PGEmotionCheckin(PGBase):
+    __tablename__ = "emotion_checkins"
+    __table_args__ = (
+        Index("ix_emotion_checkins_user_created", "user_id", "created_at"),
+        Index("ix_emotion_checkins_user_local_day", "user_id", "local_day"),
+        CheckConstraint("mood_score >= 1 AND mood_score <= 5", name="ck_checkin_mood_range"),
+        CheckConstraint(
+            "stress_level IS NULL OR (stress_level >= 1 AND stress_level <= 5)",
+            name="ck_checkin_stress_range",
+        ),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    mood_score = Column(Integer, nullable=False)
+    mood_label = Column(String(64), nullable=False)
+    energy_level = Column(Integer, nullable=False, default=3)
+    stress_level = Column(Integer, nullable=True)
+    tz_name = Column(String(64), nullable=True)
+    local_day = Column(String(10), nullable=True)  # YYYY-MM-DD
+    tz_source = Column(String(24), nullable=False, default="recorded")
+    note = Column(Text, nullable=True)
+    tags_json = Column(JSONBCompat, nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGAIAnalysis(PGBase):
+    __tablename__ = "ai_analyses"
+    __table_args__ = (
+        Index("ix_ai_analyses_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    source_type = Column(String(50), nullable=False, default="free_text")
+    input_text = Column(Text, nullable=True)
+    input_text_hash = Column(String(64), nullable=True)
+    sentiment = Column(String(50), nullable=False)
+    emotions_json = Column(JSONBCompat, nullable=False)
+    topics_json = Column(JSONBCompat, nullable=False)
+    stress_signals_json = Column(JSONBCompat, nullable=False)
+    summary = Column(Text, nullable=False)
+    supportive_response = Column(Text, nullable=False)
+    disclaimer = Column(Text, nullable=False)
+    is_mock = Column(Boolean, nullable=False, default=False)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGJournalEntry(PGBase):
+    __tablename__ = "journal_entries"
+    __table_args__ = (
+        Index("ix_journal_entries_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(255), nullable=False)
+    content = Column(Text, nullable=False)  # Fernet encrypted enc:v1:
+    mood_score = Column(Integer, nullable=False, default=3)
+    mood_tag = Column(String(64), nullable=False, default="Bình thường")
+    tags_json = Column(JSONBCompat, nullable=True)
+    is_private = Column(Boolean, nullable=False, default=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+# ============================================================
+# 13-14. COMMUNITY & MANDATORY PRE-MODERATION (CLOUDINARY METADATA)
+# ============================================================
+
+class PGCommunityPost(PGBase):
+    __tablename__ = "community_posts"
+    __table_args__ = (
+        Index("ix_community_posts_mod_created", "moderation_status", "is_hidden", "created_at"),
+        CheckConstraint(
+            "moderation_status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_community_posts_mod_status",
+        ),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    author_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    author_name = Column(String(255), nullable=True)
+    title = Column(String(255), nullable=False)
+    content = Column(Text, nullable=False)
+    category = Column(String(64), nullable=True)
+    tags_json = Column(JSONBCompat, nullable=True)
+    # Cloudinary metadata only (public_id, delivery_type, url, width, height, bytes, format)
+    images_json = Column(JSONBCompat, nullable=True)
+    is_anonymous = Column(Boolean, nullable=False, default=True)
+    likes_count = Column(Integer, nullable=False, default=0)
+    comments_count = Column(Integer, nullable=False, default=0)
+    moderation_status = Column(String(20), nullable=False, default="PENDING")
+    is_hidden = Column(Boolean, nullable=False, default=False)
+    moderated_by = Column(String(36), nullable=True)
+    moderated_at = Column(DateTime(timezone=True), nullable=True)
+    rejected_reason = Column(Text, nullable=True)
+    legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGCommunityComment(PGBase):
+    __tablename__ = "community_comments"
+    __table_args__ = (
+        Index("ix_community_comments_post_created", "post_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    post_id = Column(String(36), ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False)
+    author_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    author_name = Column(String(255), nullable=True)
+    content = Column(Text, nullable=False)
+    is_anonymous = Column(Boolean, nullable=False, default=False)
+    likes_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGCommunityReaction(PGBase):
+    __tablename__ = "community_reactions"
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_community_reaction_post_user"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    post_id = Column(String(36), ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reaction_type = Column(String(20), nullable=False, default="heart")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGCommunityReport(PGBase):
+    __tablename__ = "community_reports"
+    __table_args__ = (
+        Index("ix_community_reports_status_created", "status", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    post_id = Column(String(36), ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False)
+    reporter_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reason = Column(String(255), nullable=False)
+    details = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="pending")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 15-18. NOTIFICATIONS, VIP, TAROT & NUMEROLOGY
+# ============================================================
+
+class PGNotification(PGBase):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_user_read_created", "user_id", "is_read", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    notification_type = Column(String(50), nullable=False, default="system")
+    link = Column(String(500), nullable=True)
+    is_read = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGDeviceToken(PGBase):
+    __tablename__ = "device_tokens"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    platform = Column(String(20), nullable=False)
+    push_token = Column(String(512), unique=True, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGVipOrder(PGBase):
+    __tablename__ = "vip_orders"
+    __table_args__ = (
+        Index("ix_vip_orders_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    order_code = Column(String(64), unique=True, index=True, nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    plan_code = Column(String(64), nullable=False)
+    plan_name = Column(String(120), nullable=False)
+    amount = Column(Integer, nullable=False)
+    currency = Column(String(10), nullable=False, default="VND")
+    status = Column(String(32), nullable=False, default="paid")
+    payment_mode = Column(String(32), nullable=False, default="simulation")
+    is_demo_price = Column(Boolean, nullable=False, default=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGTarotReading(PGBase):
+    __tablename__ = "tarot_readings"
+    __table_args__ = (
+        Index("ix_tarot_readings_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reading_type = Column(String(50), nullable=False)
+    question = Column(String(500), nullable=True)
+    cards_drawn_json = Column(JSONBCompat, nullable=False)
+    reflection_guidance = Column(Text, nullable=False)
+    disclaimer = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGTarotDailyUsage(PGBase):
+    __tablename__ = "tarot_daily_usage"
+    __table_args__ = (
+        UniqueConstraint("subject_key", "local_day", name="uq_tarot_daily_subject_day"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    subject_key = Column(String(128), nullable=False)
+    local_day = Column(String(10), nullable=False)  # YYYY-MM-DD (Asia/Ho_Chi_Minh)
+    draws_used = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGNumerologyRecord(PGBase):
+    __tablename__ = "numerology_records"
+    __table_args__ = (
+        Index("ix_numerology_records_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    full_name = Column(String(255), nullable=False)
+    birth_date = Column(String(20), nullable=False)
+    life_path_number = Column(Integer, nullable=False)
+    result_json = Column(JSONBCompat, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 19-20. AUDIT LOGS, IDEMPOTENCY, CONSENT & PRIVACY
+# ============================================================
+
+class PGAuditLog(PGBase):
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_action_created", "action", "created_at"),
+        Index("ix_audit_logs_admin_created", "admin_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    admin_id = Column(String(36), nullable=True)
+    admin_email = Column(String(255), nullable=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    action = Column(String(100), nullable=False)
+    target_type = Column(String(64), nullable=False)
+    target_id = Column(String(64), nullable=True)
+    reason = Column(Text, nullable=True)
+    metadata_json = Column(JSONBCompat, nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGIdempotencyKey(PGBase):
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint("user_id", "endpoint", "key", name="uq_idempotency_user_endpoint_key"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    endpoint = Column(String(120), nullable=False)
+    key = Column(String(128), nullable=False)
+    request_hash = Column(String(64), nullable=False)
+    resource_id = Column(String(64), nullable=True)
+    status_code = Column(Integer, nullable=False, default=200)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGUserConsent(PGBase):
+    __tablename__ = "user_consents"
+    __table_args__ = (
+        UniqueConstraint("user_id", "consent_type", name="uq_user_consent_type"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    consent_type = Column(String(32), nullable=False)  # service | analytics | ai_sharing
+    accepted = Column(Boolean, nullable=False, default=False)
+    policy_version = Column(String(32), nullable=False, default="2026-11-01")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGExpertConsent(PGBase):
+    __tablename__ = "expert_consents"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    professional_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), nullable=False)
+    scope = Column(String(64), nullable=False, default="summary_12")
+    granted_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class PGAnalyticsUserSnapshot(PGBase):
+    __tablename__ = "analytics_user_snapshots"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    subject_id = Column(String(64), unique=True, index=True, nullable=False)
+    age_range = Column(String(20), nullable=True)
+    province = Column(String(100), nullable=True)
+    weekly_mood_average = Column(Float, nullable=True)
+    checkins_count = Column(Integer, nullable=False, default=0)
+    screening_severity_band = Column(String(32), nullable=True)
+    journal_count = Column(Integer, nullable=False, default=0)
+    policy_version = Column(String(32), nullable=True)
+    synced_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)

@@ -17,12 +17,20 @@ if _root_env_path.exists():
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Mind Trace AI"
     API_V1_STR: str = "/api/v1"
+    ENV: str = "development"  # "development" | "staging" | "production"
     SECRET_KEY: str = "mind-trace-ai-super-secret-key-change-in-production-2026"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
 
-    # Database (Relational / Legacy Modules)
+    # Field-level encryption & privacy secrets (from Project B)
+    FIELD_ENCRYPTION_KEY: str = ""
+    BLIND_INDEX_KEY: str = ""
+    ANALYTICS_SECRET: str = ""
+
+    # Database Selection & PostgreSQL Configuration
+    DATABASE_BACKEND: str = "mongodb"  # "mongodb" | "postgresql"
     DATABASE_URL: str = "sqlite:///./mind_trace.db"
+    POSTGRES_TEST_DATABASE_URL: str = ""
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
