@@ -723,6 +723,8 @@ class PGCollectionAdapter:
             val = getattr(row, col_name, None)
             if doc_key in self._spec.encrypted_fields and isinstance(val, str):
                 val = decrypt_field(val)
+            elif isinstance(val, datetime) and val.tzinfo is None:
+                val = val.replace(tzinfo=timezone.utc)
             doc[doc_key] = val
 
         # Preserve aliases so readers checking either name work seamlessly

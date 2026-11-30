@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 MAX_CHAT_INPUT_CHARS = 2000
 MAX_CONTEXT_TURNS = 16
-MAX_OUTPUT_TOKENS = 1024
+MAX_OUTPUT_TOKENS = 2048
 
 COMPANION_SYSTEM_INSTRUCTION = (
     "Bạn là Trợ lý AI Tâm sự của Mind Trace AI, giao tiếp bằng tiếng Việt tự nhiên, ấm áp, đồng cảm và không phán xét.\n"
@@ -150,6 +150,7 @@ class AIService:
                 system_instruction=COMPANION_SYSTEM_INSTRUCTION,
                 temperature=0.7,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
+                thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
             )
             response = None
             for attempt in range(2):

@@ -371,7 +371,11 @@ class AdaptiveWellnessService:
                 client.aio.models.generate_content(
                     model=(settings.GEMINI_MODEL or "gemini-2.5-flash").strip(),
                     contents=prompt,
-                    config=genai_types.GenerateContentConfig(temperature=0.5, max_output_tokens=256),
+                    config=genai_types.GenerateContentConfig(
+                        temperature=0.5,
+                        max_output_tokens=512,
+                        thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
+                    ),
                 ),
                 timeout=8.0,
             )
