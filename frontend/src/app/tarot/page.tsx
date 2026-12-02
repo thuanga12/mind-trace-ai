@@ -525,19 +525,21 @@ export default function TarotPage() {
             <div className="space-y-5 py-2">
               <div>
                 <p className="text-base font-bold text-[var(--text-primary)]">
-                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} bạn thấy kết nối nhất
+                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} từ bộ 18 lá bài định hướng
                 </p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Di chuột lên từng lá bài để cảm nhận và bấm chọn để lật mở thông điệp
+                  Bộ bài chỉ gồm 18 lá chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — không có lá tiêu cực.
                 </p>
               </div>
 
-              {/* 7-Card Interactive Fan */}
-              <div className="flex items-center justify-center pt-6 pb-4">
-                <div className="flex items-center justify-center -space-x-6 sm:-space-x-4">
-                  {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
-                    const angle = (idx - 3) * 7;
-                    const lift = Math.abs(idx - 3) * 5;
+              {/* Full 18-Card Interactive Curved Spread */}
+              <div className="w-full overflow-x-auto pt-8 pb-6 px-2">
+                <div className="flex items-center justify-center min-w-[640px] -space-x-10 sm:-space-x-9 lg:-space-x-8 mx-auto">
+                  {Array.from({ length: 18 }, (_, idx) => {
+                    const mid = 8.5;
+                    const offset = idx - mid;
+                    const angle = offset * 2.4;
+                    const lift = Math.abs(offset) * Math.abs(offset) * 0.45;
                     const isPicked = pickedFanIndices.includes(idx);
                     return (
                       <button
@@ -545,21 +547,22 @@ export default function TarotPage() {
                         type="button"
                         onClick={() => handlePickFanCard(idx)}
                         disabled={isPicked}
+                        aria-label={`Chọn lá bài số ${idx + 1}`}
                         style={{
                           transform: isPicked
-                            ? `translateY(-28px) rotate(${angle}deg) scale(1.06)`
+                            ? `translateY(-30px) rotate(${angle}deg) scale(1.08)`
                             : `translateY(${lift}px) rotate(${angle}deg)`,
                         }}
-                        className={`w-20 h-32 sm:w-24 sm:h-36 rounded-2xl border-2 transition-all duration-300 flex flex-col items-center justify-center shadow-md cursor-pointer focus:outline-none ${
+                        className={`w-16 h-28 sm:w-20 sm:h-32 rounded-2xl border-2 transition-all duration-300 flex flex-col items-center justify-center shadow-md cursor-pointer focus:outline-none shrink-0 ${
                           isPicked
-                            ? "border-[#FFCB24] bg-gradient-to-br from-[#326F65] to-[#244F68] ring-4 ring-[#FFCB24]/30 opacity-90"
-                            : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-5 hover:scale-105 hover:border-[#FFCB24] hover:shadow-xl hover:z-20"
+                            ? "border-[#FFCB24] bg-gradient-to-br from-[#326F65] to-[#244F68] ring-4 ring-[#FFCB24]/30 z-30"
+                            : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-6 hover:scale-110 hover:border-[#FFCB24] hover:shadow-xl hover:z-30"
                         }`}
                       >
-                        <div className="w-[84%] h-[84%] rounded-xl border border-[#F7F4EC]/30 flex flex-col items-center justify-center gap-1">
-                          <Sparkles className={`w-5 h-5 ${isPicked ? "text-[#FFCB24]" : "text-[#F7F4EC]/85"}`} />
-                          <span className="text-[9px] font-semibold tracking-wider text-[#F7F4EC]/80">
-                            {isPicked ? "ĐÃ CHỌN" : "TAROT"}
+                        <div className="w-[82%] h-[84%] rounded-xl border border-[#F7F4EC]/30 flex flex-col items-center justify-center gap-1">
+                          <Sparkles className={`w-4 h-4 ${isPicked ? "text-[#FFCB24]" : "text-[#F7F4EC]/85"}`} />
+                          <span className="text-[8px] font-semibold tracking-wider text-[#F7F4EC]/80">
+                            {isPicked ? "CHỌN" : `#${idx + 1}`}
                           </span>
                         </div>
                       </button>
