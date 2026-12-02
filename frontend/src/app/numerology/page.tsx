@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
   Compass,
@@ -16,11 +16,18 @@ import {
   Crown,
   Lock,
   UserCheck,
+  Briefcase,
+  Heart,
+  TrendingUp,
+  Hash,
+  Grid3X3,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useUserTheme } from "@/features/theme/ThemeContext";
 import { fetchWithAuth } from "@/lib/api";
 import { NumerologyResult } from "@/types";
-import { formatDateVi } from "@/lib/utils";
+import { formatDateVi, cn } from "@/lib/utils";
+import { computeExtendedNumerology } from "@/lib/numerologyInsights";
 
 interface NumerologyVipReport {
   birth_date: string;
@@ -54,9 +61,14 @@ function getTodayIso(): string {
 
 export default function NumerologyPage() {
   const { user, isAuthenticated } = useAuth();
+  const { isLight } = useUserTheme();
   const isVip = Boolean(user?.isVip);
   const currentYear = new Date().getFullYear();
   const todayStr = getTodayIso();
+
+  const [activeTopicTab, setActiveTopicTab] = useState<
+    "personality" | "career" | "relationships" | "cycles" | "naming"
+  >("personality");
 
   const [birthDate, setBirthDate] = useState("1996-08-15");
   const [fullName, setFullName] = useState(user?.fullName || "");
@@ -298,6 +310,16 @@ export default function NumerologyPage() {
     }
   };
 
+  const extended = useMemo(() => {
+    if (!result) return null;
+    return computeExtendedNumerology(
+      result.birthDate,
+      result.fullName || fullName,
+      result.lifePathNumber,
+      analysisYear
+    );
+  }, [result, fullName, analysisYear]);
+
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-12">
       {/* Header */}
@@ -434,12 +456,12 @@ export default function NumerologyPage() {
             {isCalculating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-[#FFCB24]" />
-                <span>Đang tính toán qua FastAPI...</span>
+                <span>Đang phân tích các chỉ số Thần số học...</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-[#FFCB24]" />
-                <span>Tính toán Con số Đường đời (Miễn phí)</span>
+                <span>Khám phá Bản đồ Thần số học (Miễn phí)</span>
               </>
             )}
           </button>
@@ -503,6 +525,269 @@ export default function NumerologyPage() {
               </ul>
             </div>
           </div>
+
+          {/* 4 Core Numerology Indices */}
+          {extended && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { label: "Số Đường Đời", sub: "Số Chủ Đạo", val: extended.lifePath },
+                  { label: "Số Vận Mệnh", sub: "Từ họ tên", val: extended.destiny ?? "—" },
+                  { label: "Số Linh Hồn", sub: "Khát vọng nội tâm", val: extended.soulUrge ?? "—" },
+                  { label: "Số Nhân Cách", sub: "Ấn tượng bên ngoài", val: extended.personality ?? "—" },
+                ].map((idxItem) => (
+                  <div
+                    key={idxItem.label}
+                    className={cn(
+                      "rounded-2xl border p-4 text-center space-y-1",
+                      isLight ? "bg-[#FAFCFA] border-[#DCE7E1]" : "bg-[#111B27] border-[#36515A]"
+                    )}
+                  >
+                    <p className={cn("text-[11px] font-semibold", isLight ? "text-[#326F65]" : "text-[#75B8AC]")}>
+                      {idxItem.label}
+                    </p>
+                    <p className="text-3xl font-black text-[var(--text-primary)]">{idxItem.val}</p>
+                    <p className="text-[10px] text-[var(--text-secondary)]">{idxItem.sub}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* 3x3 Birth Chart (1..9) */}
+              <div
+                className={cn(
+                  "rounded-2xl border p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center",
+                  isLight ? "bg-[#FAFCFA] border-[#DCE7E1]" : "bg-[#111B27] border-[#36515A]"
+                )}
+              >
+                <div className="md:col-span-5 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[var(--primary)]">
+                    <Grid3X3 className="w-4 h-4" />
+                    <span>Biểu đồ Ngày sinh (1 – 9)</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 max-w-[220px]">
+                    {[3, 6, 9, 2, 5, 8, 1, 4, 7].map((digit) => {
+                      const cnt = extended.birthChart.counts[digit] || 0;
+                      const display = cnt > 0 ? String(digit).repeat(cnt) : "—";
+                      return (
+                        <div
+                          key={digit}
+                          className={cn(
+                            "h-14 rounded-xl border flex flex-col items-center justify-center",
+                            cnt > 0
+                              ? isLight
+                                ? "bg-[#DCEDE6] border-[#548F84]/40 text-[#28594F]"
+                                : "bg-[#1E3634] border-[#75B8AC]/40 text-[#CBEAE2]"
+                              : isLight
+                              ? "bg-white border-[#DCE7E1] text-[#9EB0A8]"
+                              : "bg-[#1A2933] border-[#36515A] text-[#5B727A]"
+                          )}
+                        >
+                          <span className="text-sm font-extrabold tracking-wider">{display}</span>
+                          <span className="text-[9px] opacity-75">Số {digit}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="md:col-span-7 space-y-2.5 text-xs">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Các con số hiện diện:{" "}
+                    <span className="text-[var(--primary)]">{extended.birthChart.present.join(", ") || "—"}</span>
+                  </p>
+                  <p className="text-[var(--text-secondary)]">
+                    Con số còn thiếu (bài học rèn luyện):{" "}
+                    <strong className="text-[var(--text-primary)]">
+                      {extended.birthChart.missing.join(", ") || "Không thiếu số nào"}
+                    </strong>
+                  </p>
+                  {extended.birthChart.arrows.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      {extended.birthChart.arrows.map((arrow, i) => (
+                        <p key={i} className="text-[11px] text-[var(--text-secondary)]">
+                          • {arrow}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 5 Main Thematic Exploration Tabs (Free + VIP Deep Dive) */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: "personality", label: "Tính cách & Nội tâm", icon: User },
+                    { id: "career", label: "Sự nghiệp & Tài chính", icon: Briefcase },
+                    { id: "relationships", label: "Mối quan hệ & Tương hợp", icon: Heart },
+                    { id: "cycles", label: "Vận trình & Giai đoạn", icon: TrendingUp },
+                    { id: "naming", label: "Tên gọi & Con số", icon: Hash },
+                  ].map((t) => {
+                    const Icon = t.icon;
+                    const active = activeTopicTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setActiveTopicTab(t.id as any)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors",
+                          active
+                            ? isLight
+                              ? "bg-[#326F65] border-[#326F65] text-white"
+                              : "bg-[#75B8AC] border-[#75B8AC] text-[#111B27]"
+                            : isLight
+                            ? "bg-white border-[#DCE7E1] text-[#52645D] hover:bg-[#DCEDE6]"
+                            : "bg-[#111B27] border-[#36515A] text-[#B5C8C5]"
+                        )}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={cn(
+                    "rounded-2xl border p-5 space-y-3 text-xs leading-relaxed",
+                    isLight ? "bg-[#FAFCFA] border-[#DCE7E1]" : "bg-[#111B27] border-[#36515A]"
+                  )}
+                >
+                  {activeTopicTab === "personality" && (
+                    <>
+                      <p className="font-bold text-sm text-[var(--text-primary)]">
+                        Tính cách & Nội tâm — {extended.themes.personalityInner.summary}
+                      </p>
+                      <p><strong>Xu hướng hành động:</strong> {extended.themes.personalityInner.actionStyle}</p>
+                      <p><strong>Mong muốn sâu bên trong:</strong> {extended.themes.personalityInner.innerDesire}</p>
+                      <p><strong>Cách thể hiện ra bên ngoài:</strong> {extended.themes.personalityInner.outerImpression}</p>
+                    </>
+                  )}
+
+                  {activeTopicTab === "career" && (
+                    <>
+                      <p className="font-bold text-sm text-[var(--text-primary)]">Định hướng Sự nghiệp & Tài chính</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {extended.themes.careerFinance.industries.map((ind) => (
+                          <span
+                            key={ind}
+                            className={cn(
+                              "rounded-full px-2.5 py-1 text-[11px] font-medium",
+                              isLight ? "bg-[#DCEDE6] text-[#28594F]" : "bg-[#1E3634] text-[#CBEAE2]"
+                            )}
+                          >
+                            {ind}
+                          </span>
+                        ))}
+                      </div>
+                      <p><strong>Môi trường phù hợp:</strong> {extended.themes.careerFinance.workEnvironment}</p>
+                      <p><strong>Quản lý tài chính:</strong> {extended.themes.careerFinance.financeStyle}</p>
+                      {isVip ? (
+                        <div className={cn("p-3 rounded-xl border", isLight ? "bg-[#EAF4FA] border-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] border-[#36515A] text-[#CBE4F5]")}>
+                          <strong>Chiến lược phát triển chuyên sâu (VIP):</strong> {extended.themes.careerFinance.vipStrategy}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-amber-400/40 bg-amber-500/10">
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium">
+                            <Lock className="w-3.5 h-3.5 shrink-0" /> Mở khóa Chiến lược bứt phá sự nghiệp chuyên sâu với gói VIP.
+                          </span>
+                          <Link href="/vip" className="text-[11px] font-bold underline shrink-0">Nâng cấp VIP</Link>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {activeTopicTab === "relationships" && (
+                    <>
+                      <p className="font-bold text-sm text-[var(--text-primary)]">Mối quan hệ & Tương hợp</p>
+                      <p><strong>Phong cách gắn kết:</strong> {extended.themes.relationships.loveStyle}</p>
+                      <p>
+                        <strong>Nhóm con số dễ hòa hợp:</strong>{" "}
+                        <span className="font-bold text-[var(--primary)]">
+                          Số {extended.themes.relationships.compatibleNumbers.join(", ")}
+                        </span>
+                      </p>
+                      <p><strong>Gợi ý giao tiếp:</strong> {extended.themes.relationships.communicationTip}</p>
+                      {isVip ? (
+                        <div className={cn("p-3 rounded-xl border", isLight ? "bg-[#EAF4FA] border-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] border-[#36515A] text-[#CBE4F5]")}>
+                          <strong>Phân tích tương hợp chuyên sâu (VIP):</strong> {extended.themes.relationships.vipPartnerInsight}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-amber-400/40 bg-amber-500/10">
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium">
+                            <Lock className="w-3.5 h-3.5 shrink-0" /> Mở khóa Phân tích tương hợp sâu cho tình yêu & đối tác với gói VIP.
+                          </span>
+                          <Link href="/vip" className="text-[11px] font-bold underline shrink-0">Nâng cấp VIP</Link>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {activeTopicTab === "cycles" && (
+                    <>
+                      <p className="font-bold text-sm text-[var(--text-primary)]">
+                        Vận trình & Giai đoạn cuộc đời • Năm cá nhân {analysisYear}: Số {extended.personalYear}
+                      </p>
+                      <p>{extended.themes.lifeCycles.personalYearMeaning}</p>
+                      <p className="text-[var(--text-secondary)]">{extended.themes.lifeCycles.cycleAdvice}</p>
+                      {isVip ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          {extended.pinnacles.map((p) => (
+                            <div
+                              key={p.stage}
+                              className={cn(
+                                "rounded-xl border p-3",
+                                isLight ? "bg-white border-[#DCE7E1]" : "bg-[#1A2933] border-[#36515A]"
+                              )}
+                            >
+                              <div className="flex items-center justify-between font-bold">
+                                <span>Đỉnh cao {p.stage} ({p.ageRange})</span>
+                                <span className="text-[var(--primary)]">Số {p.number}</span>
+                              </div>
+                              <p className="text-[11px] text-[var(--text-secondary)] mt-1">{p.theme}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-amber-400/40 bg-amber-500/10">
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium">
+                            <Lock className="w-3.5 h-3.5 shrink-0" /> Mở khóa 4 Đỉnh cao & Giai đoạn chuyển dịch cuộc đời với gói VIP.
+                          </span>
+                          <Link href="/vip" className="text-[11px] font-bold underline shrink-0">Nâng cấp VIP</Link>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {activeTopicTab === "naming" && (
+                    <>
+                      <p className="font-bold text-sm text-[var(--text-primary)]">Tên gọi & Con số xung quanh</p>
+                      <p>{extended.themes.nameAndNumbers.nameEnergy}</p>
+                      <p>
+                        <strong>Nhóm con số hài hòa tham khảo:</strong>{" "}
+                        <span className="font-bold text-[var(--primary)]">
+                          {extended.themes.nameAndNumbers.harmoniousNumbers.join(", ")}
+                        </span>
+                      </p>
+                      {isVip ? (
+                        <div className={cn("p-3 rounded-xl border", isLight ? "bg-[#EAF4FA] border-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] border-[#36515A] text-[#CBE4F5]")}>
+                          <strong>Gợi ý đặt tên & con số ứng dụng (VIP):</strong> {extended.themes.nameAndNumbers.vipNamingTip}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-amber-400/40 bg-amber-500/10">
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium">
+                            <Lock className="w-3.5 h-3.5 shrink-0" /> Mở khóa Gợi ý chọn tên dự án, thương hiệu & con số hài hòa với gói VIP.
+                          </span>
+                          <Link href="/vip" className="text-[11px] font-bold underline shrink-0">Nâng cấp VIP</Link>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {result.reflectionQuestionsVi && result.reflectionQuestionsVi.length > 0 && (
             <div className="p-4 rounded-xl bg-[#211B38] border border-[#6457E8]/40 space-y-2">
