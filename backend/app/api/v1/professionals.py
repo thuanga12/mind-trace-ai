@@ -123,8 +123,14 @@ def get_appointment_query(appointment_id: str) -> dict:
     return {"$or": conditions}
 
 
+_PROFESSIONALS_SEEDED = False
+
+
 async def ensure_professionals_seeded(db):
     """Only seed clean Tarot/Numerology sample providers if the collection is completely empty."""
+    global _PROFESSIONALS_SEEDED
+    if _PROFESSIONALS_SEEDED:
+        return
     count = await db.professionals.count_documents({})
     if count == 0:
         for p in DEFAULT_PROVIDERS:
@@ -133,6 +139,7 @@ async def ensure_professionals_seeded(db):
                 {"$setOnInsert": p},
                 upsert=True,
             )
+    _PROFESSIONALS_SEEDED = True
 
 
 def _to_professional_out(p: dict, booked_slots: List[str]) -> ProfessionalOut:

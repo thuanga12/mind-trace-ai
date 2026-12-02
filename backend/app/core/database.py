@@ -19,7 +19,8 @@ elif settings.DATABASE_URL.startswith("postgres"):
 
 engine_kwargs = {
     "connect_args": connect_args,
-    "pool_pre_ping": True,
+    # Skip per-checkout SELECT 1 round-trip on remote PostgreSQL (keepalives + pool_recycle=180 handle stale links)
+    "pool_pre_ping": settings.DATABASE_URL.startswith("sqlite"),
     "echo": False,
 }
 if not settings.DATABASE_URL.startswith("sqlite"):

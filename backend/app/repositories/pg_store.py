@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type
@@ -738,6 +739,16 @@ class PGCollectionAdapter:
         self.name = name
         self._session_factory = session_factory
         self._spec = COLLECTION_SPECS.get(name, CollectionSpec(model=None, field_map={"_id": "id"}))
+        self._has_extras: Optional[bool] = None
+        self._cache_docs: Optional[List[Dict[str, Any]]] = None
+        self._cache_ts: float = 0.0
+        # Short read cache only for remote PostgreSQL (instant invalidation on every write); 0s for local SQLite
+        bind_url = str(getattr(getattr(session_factory, "kw", {}).get("bind"), "url", ""))
+        self._cache_ttl: float = 5.0 if bind_url.startswith("postgres") else 0.0
+
+    def _invalidate_cache(self) -> None:
+        self._cache_docs = None
+        self._cache_ts = 0.0
 
     def _row_to_doc(self, row: Any, extra: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         doc: Dict[str, Any] = copy.deepcopy(extra) if extra else {}
@@ -866,22 +877,35 @@ class PGCollectionAdapter:
 
         return doc_id, col_values, extra
 
-    def _load_all_docs(self, db: Session) -> List[Dict[str, Any]]:
-        extras_rows = db.execute(
-            select(PGCollectionExtra).where(PGCollectionExtra.collection_name == self.name)
-        ).scalars().all()
-        extras_map = {e.doc_id: (e.extra_json or {}) for e in extras_rows}
+    def _load_all_docs(self, db: Session, *, bypass_cache: bool = False) -> List[Dict[str, Any]]:
+        now_mono = time.monotonic()
+        if not bypass_cache and self._cache_docs is not None and (now_mono - self._cache_ts) < self._cache_ttl:
+            return copy.deepcopy(self._cache_docs)
+
+        extras_map: Dict[str, Dict[str, Any]] = {}
+        if self._spec.model is None or self._has_extras is not False:
+            extras_rows = db.execute(
+                select(PGCollectionExtra).where(PGCollectionExtra.collection_name == self.name)
+            ).scalars().all()
+            if self._spec.model is not None:
+                self._has_extras = len(extras_rows) > 0
+            extras_map = {e.doc_id: (e.extra_json or {}) for e in extras_rows}
 
         if self._spec.model is None:
             docs = []
-            for e in extras_rows:
-                d = copy.deepcopy(e.extra_json or {})
-                d.setdefault("_id", e.doc_id)
+            for doc_id, extra_json in extras_map.items():
+                d = copy.deepcopy(extra_json)
+                d.setdefault("_id", doc_id)
                 docs.append(d)
+            self._cache_docs = copy.deepcopy(docs)
+            self._cache_ts = now_mono
             return docs
 
         rows = db.execute(select(self._spec.model)).scalars().all()
-        return [self._row_to_doc(r, extras_map.get(str(r.id))) for r in rows]
+        docs = [self._row_to_doc(r, extras_map.get(str(r.id))) for r in rows]
+        self._cache_docs = copy.deepcopy(docs)
+        self._cache_ts = now_mono
+        return docs
 
     def _save_doc(self, db: Session, doc: Dict[str, Any], *, is_new: bool) -> str:
         doc_id, col_values, extra = self._doc_to_row_and_extra(doc)
@@ -906,6 +930,7 @@ class PGCollectionAdapter:
                             setattr(row, k, v)
 
         if self._spec.model is None or extra:
+            self._has_extras = True
             extra_row = db.execute(
                 select(PGCollectionExtra).where(
                     PGCollectionExtra.collection_name == self.name,
@@ -976,6 +1001,7 @@ class PGCollectionAdapter:
                 try:
                     doc_id = self._save_doc(db, doc, is_new=True)
                     db.commit()
+                    self._invalidate_cache()
                     return PGInsertOneResult(inserted_id=doc_id)
                 except IntegrityError as exc:
                     db.rollback()
@@ -993,6 +1019,7 @@ class PGCollectionAdapter:
                     for d in docs_list:
                         ids.append(self._save_doc(db, d, is_new=True))
                     db.commit()
+                    self._invalidate_cache()
                     return ids
                 except IntegrityError as exc:
                     db.rollback()
@@ -1008,7 +1035,7 @@ class PGCollectionAdapter:
     ) -> PGUpdateResult:
         def _run() -> PGUpdateResult:
             with self._session_factory() as db:
-                docs = self._load_all_docs(db)
+                docs = self._load_all_docs(db, bypass_cache=True)
                 target = next((d for d in docs if _matches_filter(d, query)), None)
                 if target is None:
                     if not upsert:
@@ -1018,6 +1045,7 @@ class PGCollectionAdapter:
                     try:
                         upserted_id = self._save_doc(db, new_doc, is_new=True)
                         db.commit()
+                        self._invalidate_cache()
                         return PGUpdateResult(matched_count=0, modified_count=0, upserted_id=upserted_id)
                     except IntegrityError as exc:
                         db.rollback()
@@ -1027,6 +1055,7 @@ class PGCollectionAdapter:
                 try:
                     self._save_doc(db, updated_doc, is_new=False)
                     db.commit()
+                    self._invalidate_cache()
                     return PGUpdateResult(matched_count=1, modified_count=1)
                 except IntegrityError as exc:
                     db.rollback()
@@ -1037,7 +1066,7 @@ class PGCollectionAdapter:
     async def update_many(self, query: Dict[str, Any], update: Dict[str, Any]) -> PGUpdateResult:
         def _run() -> PGUpdateResult:
             with self._session_factory() as db:
-                docs = self._load_all_docs(db)
+                docs = self._load_all_docs(db, bypass_cache=True)
                 matched = [d for d in docs if _matches_filter(d, query)]
                 if not matched:
                     return PGUpdateResult(matched_count=0, modified_count=0)
@@ -1045,6 +1074,7 @@ class PGCollectionAdapter:
                     updated_doc = _apply_update(d, update, is_insert=False)
                     self._save_doc(db, updated_doc, is_new=False)
                 db.commit()
+                self._invalidate_cache()
                 return PGUpdateResult(matched_count=len(matched), modified_count=len(matched))
 
         return await asyncio.to_thread(_run)
@@ -1067,7 +1097,7 @@ class PGCollectionAdapter:
     async def delete_one(self, query: Dict[str, Any]) -> PGDeleteResult:
         def _run() -> PGDeleteResult:
             with self._session_factory() as db:
-                docs = self._load_all_docs(db)
+                docs = self._load_all_docs(db, bypass_cache=True)
                 target = next((d for d in docs if _matches_filter(d, query)), None)
                 if target is None:
                     return PGDeleteResult(deleted_count=0)
@@ -1083,6 +1113,7 @@ class PGCollectionAdapter:
                     )
                 )
                 db.commit()
+                self._invalidate_cache()
                 return PGDeleteResult(deleted_count=1)
 
         return await asyncio.to_thread(_run)
@@ -1107,6 +1138,7 @@ class PGCollectionAdapter:
                         )
                     )
                 db.commit()
+                self._invalidate_cache()
                 return PGDeleteResult(deleted_count=len(matched))
 
         return await asyncio.to_thread(_run)
