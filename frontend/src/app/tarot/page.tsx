@@ -502,17 +502,23 @@ export default function TarotPage() {
                   className="absolute w-28 h-44 rounded-2xl border-2 border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] shadow-lg flex items-center justify-center"
                   style={{ animation: "tarotShuffleLeft 0.55s ease-in-out infinite" }}
                 >
-                  <Sparkles className="w-6 h-6 text-[#F7F4EC]/80" />
+                  <div className="w-12 h-12 rounded-full bg-[#F7F4EC]/95 p-1.5 shadow-sm flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
                 </div>
                 <div
                   className="absolute w-28 h-44 rounded-2xl border-2 border-[#8DBDDC]/70 bg-gradient-to-br from-[#244F68] via-[#326F65] to-[#548F84] shadow-lg flex items-center justify-center"
                   style={{ animation: "tarotShuffleRight 0.55s ease-in-out infinite" }}
                 >
-                  <Sparkles className="w-6 h-6 text-[#FFCB24]" />
+                  <div className="w-12 h-12 rounded-full bg-[#F7F4EC]/95 p-1.5 shadow-sm flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
                 </div>
-                <div className="relative w-28 h-44 rounded-2xl border-2 border-[#FFCB24]/60 bg-gradient-to-br from-[#326F65] to-[#1E3634] shadow-xl flex flex-col items-center justify-center gap-1.5">
-                  <Sparkles className="w-7 h-7 text-[#FFCB24] animate-pulse" />
-                  <span className="text-[10px] font-semibold tracking-widest text-[#F7F4EC]/90 uppercase">
+                <div className="relative w-28 h-44 rounded-2xl border-2 border-[#FFCB24]/60 bg-gradient-to-br from-[#326F65] to-[#1E3634] shadow-xl flex flex-col items-center justify-center gap-2">
+                  <div className="w-14 h-14 rounded-full bg-[#F7F4EC] p-2 shadow-md flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
+                  <span className="text-[9px] font-semibold tracking-widest text-[#F7F4EC]/90 uppercase">
                     Mind Trace
                   </span>
                 </div>
@@ -525,14 +531,14 @@ export default function TarotPage() {
             <div className="space-y-5 py-2">
               <div>
                 <p className="text-base font-bold text-[var(--text-primary)]">
-                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} từ bộ 36 lá bài định hướng
+                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} bạn thấy kết nối nhất
                 </p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Bộ bài gồm 36 lá chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — hoàn toàn không có lá tiêu cực.
+                  Bộ bài được chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — hoàn toàn không có lá tiêu cực.
                 </p>
               </div>
 
-              {/* Full 36-Card Interactive Curved Spread (2 graceful arc rows of 18 cards, no numbers) */}
+              {/* Full Interactive Curved Spread with Brand Logo on Card Backs */}
               <div className="w-full overflow-x-auto pt-6 pb-4 px-2 space-y-2">
                 {[0, 1].map((rowIdx) => (
                   <div
@@ -564,12 +570,18 @@ export default function TarotPage() {
                               : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-5 hover:scale-110 hover:border-[#FFCB24] hover:shadow-xl hover:z-30"
                           }`}
                         >
-                          <div className="w-[80%] h-[82%] rounded-lg border border-[#F7F4EC]/30 flex items-center justify-center">
-                            <Sparkles
-                              className={`w-4 h-4 transition-transform ${
-                                isPicked ? "text-[#FFCB24] scale-125" : "text-[#F7F4EC]/80"
+                          <div className="w-[82%] h-[84%] rounded-lg border border-[#F7F4EC]/30 flex items-center justify-center">
+                            <div
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#F7F4EC]/95 p-1 flex items-center justify-center shadow-sm transition-transform ${
+                                isPicked ? "scale-110 ring-2 ring-[#FFCB24]" : ""
                               }`}
-                            />
+                            >
+                              <img
+                                src="/branding/logotachnen.png"
+                                alt="Mind Trace AI"
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
                           </div>
                         </button>
                       );
