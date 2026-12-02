@@ -18,6 +18,7 @@ import {
   ProviderType,
   getErrorMessage,
 } from "@/lib/professionalApi";
+import { useAuth } from "@/features/auth/AuthContext";
 
 const MODERATION_BADGE: Record<string, { label: string; cls: string }> = {
   approved: {
@@ -39,6 +40,7 @@ const MODERATION_BADGE: Record<string, { label: string; cls: string }> = {
 };
 
 export default function ProfessionalProfilePage() {
+  const { updateUserProfile, refreshUser } = useAuth();
   const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -156,6 +158,11 @@ export default function ProfessionalProfilePage() {
       });
       const refreshed = await professionalApi.getProfile();
       setProfile(refreshed);
+      updateUserProfile({
+        fullName: refreshed.full_name,
+        avatarUrl: refreshed.avatar_url || undefined,
+      });
+      void refreshUser();
       setSuccessMsg("Cập nhật hồ sơ dịch vụ Tarot & Thần số học thành công!");
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (err: unknown) {

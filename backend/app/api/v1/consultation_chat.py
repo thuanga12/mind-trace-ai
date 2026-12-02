@@ -293,10 +293,16 @@ async def list_chat_rooms(
 
         if current_user.role == "PROFESSIONAL":
             peer_id = uid
-            peer_name = latest_apt.get("user_name") or latest_apt.get("user_email") or "Khách hàng"
+            client_doc = await db.users.find_one({"_id": uid})
+            peer_name = (
+                (client_doc.get("full_name") if client_doc else None)
+                or latest_apt.get("user_name")
+                or latest_apt.get("user_email")
+                or "Khách hàng"
+            )
             peer_role = "USER"
             peer_title = "Khách đặt lịch"
-            peer_avatar = None
+            peer_avatar = (client_doc.get("avatar_url") if client_doc else None) or None
             peer_is_verified = False
         else:
             pro_doc = await db.professionals.find_one({"id": pid})
@@ -305,6 +311,9 @@ async def list_chat_rooms(
             peer_role = "PROFESSIONAL"
             peer_title = (pro_doc.get("title") if pro_doc else None) or latest_apt.get("professional_title") or "Reader Tarot & Thần số học"
             peer_avatar = (pro_doc.get("avatar_url") if pro_doc else None) or ""
+            if not peer_avatar and peer_id:
+                pro_user_doc = await db.users.find_one({"_id": peer_id})
+                peer_avatar = (pro_user_doc.get("avatar_url") if pro_user_doc else None) or ""
             peer_is_verified = bool(pro_doc.get("is_verified", False)) if pro_doc else False
 
         last_time = (

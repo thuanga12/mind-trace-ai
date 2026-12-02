@@ -79,16 +79,24 @@ export function ProfessionalNavbar({ onToggleMobileMenu }: ProfessionalNavbarPro
         <div className="flex items-center gap-2 pl-2 border-l border-[#302848]">
           <Link
             href="/professional/profile"
-            className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#171329] transition-colors"
+            className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--surface-secondary)] transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-[#6457E8] to-[#49C8DC] flex items-center justify-center text-white text-xs font-bold">
-              {user?.fullName ? user.fullName[0].toUpperCase() : "P"}
+            <div className="w-8 h-8 rounded-full overflow-hidden border border-[#548E84]/40 bg-gradient-to-tr from-[#6457E8] to-[#49C8DC] flex items-center justify-center text-white text-xs font-bold shrink-0">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.fullName || "Reader"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{user?.fullName ? user.fullName[0].toUpperCase() : "R"}</span>
+              )}
             </div>
             <div className="hidden md:block text-left">
-              <p className="text-xs font-medium text-[#F7F5FF] leading-tight truncate max-w-[120px]">
-                {user?.fullName || "Chuyên gia"}
+              <p className="text-xs font-medium text-[var(--text-primary)] leading-tight truncate max-w-[120px]">
+                {user?.fullName || "Reader"}
               </p>
-              <p className="text-[10px] text-[#716A8E] truncate max-w-[120px]">{user?.email}</p>
+              <p className="text-[10px] text-[var(--text-secondary)] truncate max-w-[120px]">{user?.email}</p>
             </div>
           </Link>
           <button
