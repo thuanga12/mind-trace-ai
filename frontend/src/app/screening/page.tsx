@@ -631,7 +631,7 @@ export default function ScreeningPage() {
                 }`}
               >
                 <Server className="w-3 h-3" />
-                <span>{isUsingApi ? "FastAPI + Atlas" : "Đang kết nối"}</span>
+                <span>{isUsingApi ? "Hệ thống đã kết nối" : "Đang kết nối"}</span>
               </span>
             </div>
           </div>

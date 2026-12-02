@@ -139,7 +139,7 @@ export function AIAnalysisCard() {
                 </span>
               ) : (
                 <span className="text-[10px] text-[#10B981] bg-[#10B981]/15 border border-[#10B981]/30 px-2 py-0.5 rounded font-medium">
-                  Gemini AI • Đã lưu vào Atlas
+                  Gemini AI • Đã lưu an toàn
                 </span>
               )}
             </div>

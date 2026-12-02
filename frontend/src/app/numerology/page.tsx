@@ -257,7 +257,7 @@ export default function NumerologyPage() {
     }
   };
 
-  // Explicit Save to Atlas
+  // Explicit Save to Backend
   const handleSaveResult = async () => {
     if (!result) return;
     if (!isAuthenticated) {
@@ -538,7 +538,7 @@ export default function NumerologyPage() {
                 {isSaving ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang lưu lên Atlas...</span>
+                    <span>Đang lưu dữ liệu...</span>
                   </>
                 ) : (
                   <>
@@ -754,7 +754,7 @@ export default function NumerologyPage() {
           {isLoadingHistory ? (
             <div className="text-center py-6">
               <Loader2 className="w-6 h-6 text-[#49C8DC] animate-spin mx-auto" />
-              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử từ Atlas...</p>
+              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử...</p>
             </div>
           ) : historyList.length === 0 ? (
             <p className="text-xs text-[#716A8E] italic text-center py-4">

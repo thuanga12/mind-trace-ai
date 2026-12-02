@@ -30,7 +30,7 @@ export default function AppointmentsPage() {
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  // Load user appointments from Atlas API
+  // Load user appointments from Backend API
   const loadAppointments = useCallback(async () => {
     if (!isAuthenticated) {
       setIsLoading(false);

@@ -587,7 +587,7 @@ export default function TarotPage() {
           {isLoadingHistory ? (
             <div className="text-center py-6">
               <Loader2 className="w-6 h-6 text-[#FFCB24] animate-spin mx-auto" />
-              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử từ Atlas...</p>
+              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử...</p>
             </div>
           ) : historyList.length === 0 ? (
             <p className="text-xs text-[#716A8E] italic text-center py-4">

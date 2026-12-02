@@ -410,7 +410,7 @@ export default function ExpertsPage() {
                     {isSubmittingBooking ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Đang lưu vào Atlas...</span>
+                        <span>Đang lưu dữ liệu...</span>
                       </>
                     ) : (
                       <span>Xác nhận đặt lịch</span>
