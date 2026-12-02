@@ -371,23 +371,47 @@ class AIService:
             '"summary": "Tóm tắt ngắn", "supportive_response": "Lời động viên", '
             '"disclaimer": "LƯU Ý: Đây là phân tích ngôn ngữ hỗ trợ tự nhận thức, KHÔNG PHẢI chẩn đoán y khoa."}'
         )
-        user_content = f"Văn bản cần phân tích:\n\"\"\"\n{text}\n\"\"\""
+        safe_text = redact_pii(text)
+        user_content = f"Văn bản cần phân tích:\n\"\"\"\n{safe_text}\n\"\"\""
 
         if provider == "gemini":
-            model = settings.GEMINI_MODEL or settings.AI_MODEL_NAME or "gemini-2.5-flash"
+            primary_model = settings.GEMINI_MODEL or settings.AI_MODEL_NAME or "gemini-2.5-flash"
+            candidate_models: List[str] = [primary_model]
+            for fb in ("gemini-2.5-flash-lite", "gemini-2.0-flash"):
+                if fb not in candidate_models:
+                    candidate_models.append(fb)
+
             client = genai.Client(
                 api_key=api_key,
                 http_options=genai_types.HttpOptions(api_version="v1beta"),
             )
-            resp = client.models.generate_content(
-                model=model,
-                contents=f"{system_prompt}\n\n{user_content}",
-                config=genai_types.GenerateContentConfig(
-                    temperature=0.2,
-                    response_mime_type="application/json",
-                ),
-            )
-            cleaned = _clean_json_text(resp.text or "{}")
+            resp = None
+            for idx, m_name in enumerate(candidate_models):
+                try:
+                    cfg_kwargs: Dict[str, Any] = {
+                        "temperature": 0.2,
+                        "response_mime_type": "application/json",
+                    }
+                    if m_name != "gemini-2.0-flash":
+                        cfg_kwargs["thinking_config"] = genai_types.ThinkingConfig(thinking_budget=0)
+                    resp = client.models.generate_content(
+                        model=m_name,
+                        contents=f"{system_prompt}\n\n{user_content}",
+                        config=genai_types.GenerateContentConfig(**cfg_kwargs),
+                    )
+                    break
+                except genai_errors.APIError as api_err:
+                    if getattr(api_err, "code", None) in (503, 429) and idx < len(candidate_models) - 1:
+                        logger.warning(
+                            "Gemini analyze_emotion model=%s transient %s; failing over to %s.",
+                            m_name,
+                            getattr(api_err, "code", None),
+                            candidate_models[idx + 1],
+                        )
+                        continue
+                    raise
+
+            cleaned = _clean_json_text((getattr(resp, "text", None) or "{}"))
             parsed = json.loads(cleaned)
             parsed["is_mock"] = False
             return parsed
