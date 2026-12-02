@@ -22,8 +22,97 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+DAILY_CHECKIN_SLOTS = (
+    {"key": "morning", "label": "Sáng", "full_label": "buổi sáng", "range": "05:00 - 11:59", "next_time": "12:00", "next_label": "buổi trưa"},
+    {"key": "noon", "label": "Trưa", "full_label": "buổi trưa", "range": "12:00 - 13:59", "next_time": "14:00", "next_label": "buổi chiều"},
+    {"key": "afternoon", "label": "Chiều", "full_label": "buổi chiều", "range": "14:00 - 17:59", "next_time": "18:00", "next_label": "buổi tối"},
+    {"key": "evening", "label": "Tối", "full_label": "buổi tối", "range": "18:00 - 23:59", "next_time": "05:00 ngày mai", "next_label": "sáng mai"},
+)
+MAX_DAILY_CHECKINS = 4
+
+
+def _slot_key_for_dt(dt: datetime, tz=VN_TZ) -> str:
+    aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    hour = aware.astimezone(tz).hour
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 14:
+        return "noon"
+    if 14 <= hour < 18:
+        return "afternoon"
+    return "evening"
+
+
 class PGDashboardRepository:
     """Data-access layer for dashboard overview and emotion check-ins on PostgreSQL."""
+
+    @staticmethod
+    def get_today_checkin_quota(db: Session, user_id: str, tz_name: str = "Asia/Ho_Chi_Minh") -> Dict[str, Any]:
+        now = _utc_now()
+        try:
+            tz = ZoneInfo(tz_name)
+        except Exception:
+            tz = VN_TZ
+        today_str = now.astimezone(tz).strftime("%Y-%m-%d")
+        current_slot_key = _slot_key_for_dt(now, tz)
+        current_slot_meta = next(s for s in DAILY_CHECKIN_SLOTS if s["key"] == current_slot_key)
+
+        today_rows = list(
+            db.execute(
+                select(PGEmotionCheckin).where(
+                    PGEmotionCheckin.user_id == user_id,
+                    PGEmotionCheckin.local_day == today_str,
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # Only count regular dashboard check-ins (exclude wellness_checkin internal tags if any, or count all per slot)
+        completed_slots: set[str] = set()
+        used_today = 0
+        for row in today_rows:
+            tags = list(row.tags_json or [])
+            if "wellness_checkin" in tags:
+                continue
+            used_today += 1
+            tagged_slot = next((t.split("slot:", 1)[1] for t in tags if isinstance(t, str) and t.startswith("slot:")), None)
+            slot_k = tagged_slot or _slot_key_for_dt(row.created_at or now, tz)
+            completed_slots.add(slot_k)
+
+        reached_daily_max = used_today >= MAX_DAILY_CHECKINS
+        already_done_this_slot = current_slot_key in completed_slots
+        can_checkin_now = (not reached_daily_max) and (not already_done_this_slot)
+
+        reason_vi = ""
+        if reached_daily_max:
+            reason_vi = f"Bạn đã hoàn thành đủ {MAX_DAILY_CHECKINS}/{MAX_DAILY_CHECKINS} lần điểm danh cảm xúc hôm nay. Hẹn gặp lại bạn vào sáng mai nhé!"
+        elif already_done_this_slot:
+            reason_vi = (
+                f"Bạn đã điểm danh cảm xúc {current_slot_meta['full_label']} rồi. "
+                f"Hãy quay lại vào {current_slot_meta['next_label']} ({current_slot_meta['next_time']}) để tiếp tục ghi nhận nhé!"
+            )
+
+        return {
+            "local_day": today_str,
+            "used_today": used_today,
+            "max_per_day": MAX_DAILY_CHECKINS,
+            "current_slot": current_slot_key,
+            "current_slot_label": current_slot_meta["full_label"],
+            "can_checkin_now": can_checkin_now,
+            "next_slot_label": current_slot_meta["next_label"],
+            "next_slot_time": current_slot_meta["next_time"],
+            "reason_vi": reason_vi,
+            "slots": [
+                {
+                    "key": s["key"],
+                    "label": s["label"],
+                    "range": s["range"],
+                    "completed": s["key"] in completed_slots,
+                    "is_current": s["key"] == current_slot_key,
+                }
+                for s in DAILY_CHECKIN_SLOTS
+            ],
+        }
 
     @staticmethod
     def record_checkin(
@@ -44,6 +133,10 @@ class PGDashboardRepository:
         except Exception:
             tz = VN_TZ
         local_day = now.astimezone(tz).strftime("%Y-%m-%d")
+        slot_key = _slot_key_for_dt(now, tz)
+        final_tags = list(tags or [])
+        if f"slot:{slot_key}" not in final_tags:
+            final_tags.append(f"slot:{slot_key}")
 
         row = PGEmotionCheckin(
             id=generate_uuid(),
@@ -56,7 +149,7 @@ class PGDashboardRepository:
             local_day=local_day,
             tz_source="recorded",
             note=note.strip() if note else None,
-            tags_json=list(tags or []),
+            tags_json=final_tags,
             created_at=now,
         )
         db.add(row)

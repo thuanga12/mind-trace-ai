@@ -69,7 +69,7 @@ export default function ExpertsPage() {
         setErrorMessage("Không thể tải danh sách chuyên gia từ máy chủ.");
       }
     } catch {
-      setErrorMessage("Lỗi kết nối máy chủ MongoDB Atlas.");
+      setErrorMessage("Lỗi kết nối máy chủ.");
     } finally {
       setIsLoading(false);
     }
@@ -112,7 +112,7 @@ export default function ExpertsPage() {
       });
 
       if (res.status === 201) {
-        // Successfully committed to MongoDB Atlas
+        // Successfully committed to hệ thống
         setBookingSuccess(true);
         // Refresh available slots in background
         loadProfessionals();

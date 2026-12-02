@@ -119,6 +119,14 @@ async def get_overview(
     }
 
 
+@router.get("/checkin-status")
+async def get_checkin_status(
+    current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return PGDashboardRepository.get_today_checkin_quota(db, current_user.id)
+
+
 @router.post("/checkin", response_model=EmotionCheckinOut, status_code=status.HTTP_201_CREATED)
 async def record_checkin(
     checkin_in: EmotionCheckinCreate,
@@ -126,6 +134,12 @@ async def record_checkin(
     db: Session = Depends(get_db),
 ):
     if is_pg_backend():
+        quota = PGDashboardRepository.get_today_checkin_quota(db, current_user.id)
+        if not quota["can_checkin_now"]:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=quota["reason_vi"] or "Bạn đã điểm danh trong khung giờ này rồi.",
+            )
         row = PGDashboardRepository.record_checkin(
             db,
             user_id=current_user.id,

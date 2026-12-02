@@ -127,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: errorMsg };
       }
 
-      // Successful login from MongoDB Atlas
+      // Successful login from hệ thống
       const token = data.access_token;
       const remoteUser = data.user;
       const mappedUser: User = {
@@ -197,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: errorMsg };
       }
 
-      // MongoDB Atlas confirmed insert
+      // hệ thống confirmed insert
       const mappedUser: User = {
         id: String(data.id),
         email: data.email,

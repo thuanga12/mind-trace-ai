@@ -56,7 +56,7 @@ export default function AdminDashboardPage() {
             Bảng điều khiển Quản trị viên
           </h1>
           <p className="text-xs text-[#A6A0BF] max-w-xl">
-            Tổng hợp dữ liệu thời gian thực từ cơ sở dữ liệu MongoDB Atlas. Giám sát an toàn sức khỏe tinh thần và vận hành hệ thống.
+            Tổng hợp dữ liệu thời gian thực từ hệ thống. Giám sát an toàn sức khỏe tinh thần và vận hành hệ thống.
           </p>
         </div>
 

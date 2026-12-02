@@ -175,7 +175,7 @@ export default function CommunityPage() {
         }
       }
     } catch {
-      setErrorMessage("Lỗi kết nối máy chủ MongoDB Atlas.");
+      setErrorMessage("Lỗi kết nối máy chủ.");
     } finally {
       setIsLoading(false);
     }

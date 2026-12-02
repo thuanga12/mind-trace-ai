@@ -151,13 +151,27 @@ async def test_full_platform_zero_mongodb_e2e(tmp_path: Path, monkeypatch: pytes
             assert j_list.status_code == 200
             assert len(j_list.json()) == 1
 
-            # 4. Dashboard Check-in + Overview
+            # 4. Dashboard Check-in + 4-slot quota + Overview
             ck = await client.post(
                 "/api/v1/dashboard/checkin",
                 headers=headers,
                 json={"mood_score": 4, "mood_label": "Tốt", "energy_level": 4, "note": "Cảm thấy ổn"},
             )
             assert ck.status_code == 201, ck.text
+
+            # Immediate duplicate check-in in the same time slot must be blocked with 429
+            ck_dup = await client.post(
+                "/api/v1/dashboard/checkin",
+                headers=headers,
+                json={"mood_score": 5, "mood_label": "Tuyệt vời", "energy_level": 5},
+            )
+            assert ck_dup.status_code == 429
+
+            ck_status = await client.get("/api/v1/dashboard/checkin-status", headers=headers)
+            assert ck_status.status_code == 200
+            assert ck_status.json()["used_today"] == 1
+            assert ck_status.json()["max_per_day"] == 4
+            assert ck_status.json()["can_checkin_now"] is False
 
             ov = await client.get("/api/v1/dashboard/overview?days=7", headers=headers)
             assert ov.status_code == 200, ov.text

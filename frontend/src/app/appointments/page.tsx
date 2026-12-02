@@ -62,7 +62,7 @@ export default function AppointmentsPage() {
         setErrorMessage("Không thể tải danh sách lịch hẹn từ máy chủ.");
       }
     } catch {
-      setErrorMessage("Lỗi kết nối máy chủ MongoDB Atlas.");
+      setErrorMessage("Lỗi kết nối máy chủ.");
     } finally {
       setIsLoading(false);
     }
@@ -169,7 +169,7 @@ export default function AppointmentsPage() {
       ) : isLoading && appointments.length === 0 ? (
         <div className="astra-card p-12 text-center space-y-3">
           <Loader2 className="w-8 h-8 text-[#FFCB24] animate-spin mx-auto" />
-          <p className="text-xs text-[#A6A0BF]">Đang tải lịch hẹn từ máy chủ MongoDB Atlas...</p>
+          <p className="text-xs text-[#A6A0BF]">Đang tải lịch hẹn từ máy chủ...</p>
         </div>
       ) : appointments.length === 0 ? (
         <div className="astra-card p-12 text-center space-y-3">

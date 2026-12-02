@@ -557,7 +557,7 @@ export default function TarotPage() {
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang lưu lên MongoDB Atlas...</span>
+                    <span>Đang lưu dữ liệu...</span>
                   </>
                 ) : (
                   <>
