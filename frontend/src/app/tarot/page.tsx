@@ -525,50 +525,57 @@ export default function TarotPage() {
             <div className="space-y-5 py-2">
               <div>
                 <p className="text-base font-bold text-[var(--text-primary)]">
-                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} từ bộ 18 lá bài định hướng
+                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} từ bộ 36 lá bài định hướng
                 </p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Bộ bài chỉ gồm 18 lá chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — không có lá tiêu cực.
+                  Bộ bài gồm 36 lá chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — hoàn toàn không có lá tiêu cực.
                 </p>
               </div>
 
-              {/* Full 18-Card Interactive Curved Spread */}
-              <div className="w-full overflow-x-auto pt-8 pb-6 px-2">
-                <div className="flex items-center justify-center min-w-[640px] -space-x-10 sm:-space-x-9 lg:-space-x-8 mx-auto">
-                  {Array.from({ length: 18 }, (_, idx) => {
-                    const mid = 8.5;
-                    const offset = idx - mid;
-                    const angle = offset * 2.4;
-                    const lift = Math.abs(offset) * Math.abs(offset) * 0.45;
-                    const isPicked = pickedFanIndices.includes(idx);
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handlePickFanCard(idx)}
-                        disabled={isPicked}
-                        aria-label={`Chọn lá bài số ${idx + 1}`}
-                        style={{
-                          transform: isPicked
-                            ? `translateY(-30px) rotate(${angle}deg) scale(1.08)`
-                            : `translateY(${lift}px) rotate(${angle}deg)`,
-                        }}
-                        className={`w-16 h-28 sm:w-20 sm:h-32 rounded-2xl border-2 transition-all duration-300 flex flex-col items-center justify-center shadow-md cursor-pointer focus:outline-none shrink-0 ${
-                          isPicked
-                            ? "border-[#FFCB24] bg-gradient-to-br from-[#326F65] to-[#244F68] ring-4 ring-[#FFCB24]/30 z-30"
-                            : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-6 hover:scale-110 hover:border-[#FFCB24] hover:shadow-xl hover:z-30"
-                        }`}
-                      >
-                        <div className="w-[82%] h-[84%] rounded-xl border border-[#F7F4EC]/30 flex flex-col items-center justify-center gap-1">
-                          <Sparkles className={`w-4 h-4 ${isPicked ? "text-[#FFCB24]" : "text-[#F7F4EC]/85"}`} />
-                          <span className="text-[8px] font-semibold tracking-wider text-[#F7F4EC]/80">
-                            {isPicked ? "CHỌN" : `#${idx + 1}`}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Full 36-Card Interactive Curved Spread (2 graceful arc rows of 18 cards, no numbers) */}
+              <div className="w-full overflow-x-auto pt-6 pb-4 px-2 space-y-2">
+                {[0, 1].map((rowIdx) => (
+                  <div
+                    key={rowIdx}
+                    className="flex items-center justify-center min-w-[640px] -space-x-10 sm:-space-x-9 lg:-space-x-8 mx-auto pt-2 pb-3"
+                  >
+                    {Array.from({ length: 18 }, (_, colIdx) => {
+                      const idx = rowIdx * 18 + colIdx;
+                      const mid = 8.5;
+                      const offset = colIdx - mid;
+                      const angle = offset * 2.2;
+                      const lift = Math.abs(offset) * Math.abs(offset) * 0.35;
+                      const isPicked = pickedFanIndices.includes(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => handlePickFanCard(idx)}
+                          disabled={isPicked}
+                          aria-label="Chọn một lá bài Tarot"
+                          style={{
+                            transform: isPicked
+                              ? `translateY(-24px) rotate(${angle}deg) scale(1.08)`
+                              : `translateY(${lift}px) rotate(${angle}deg)`,
+                          }}
+                          className={`w-14 h-24 sm:w-16 sm:h-28 rounded-xl border-2 transition-all duration-300 flex flex-col items-center justify-center shadow-md cursor-pointer focus:outline-none shrink-0 ${
+                            isPicked
+                              ? "border-[#FFCB24] bg-gradient-to-br from-[#326F65] to-[#244F68] ring-4 ring-[#FFCB24]/30 z-30"
+                              : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-5 hover:scale-110 hover:border-[#FFCB24] hover:shadow-xl hover:z-30"
+                          }`}
+                        >
+                          <div className="w-[80%] h-[82%] rounded-lg border border-[#F7F4EC]/30 flex items-center justify-center">
+                            <Sparkles
+                              className={`w-4 h-4 transition-transform ${
+                                isPicked ? "text-[#FFCB24] scale-125" : "text-[#F7F4EC]/80"
+                              }`}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
 
               {pendingCards.length > 1 && (
