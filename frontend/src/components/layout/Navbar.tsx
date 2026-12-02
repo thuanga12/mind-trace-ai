@@ -7,10 +7,8 @@ import {
   Search,
   Bell,
   Sparkles,
-  PhoneCall,
   ChevronDown,
   Menu,
-  X,
   ShieldAlert,
   Heart,
   CalendarCheck,
@@ -20,7 +18,6 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import { CRISIS_HOTLINE_VI } from "@/lib/utils";
 import { notificationApi } from "@/lib/api";
 import { AppNotification } from "@/types";
 
@@ -67,7 +64,6 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
   const { user } = useAuth();
   const { isLight } = useUserTheme();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showCrisisModal, setShowCrisisModal] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -241,20 +237,6 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
         <div className="flex items-center gap-2">
           {/* Global Light / Dark / System Mode Switcher */}
           <ThemeSwitcher variant="compact" />
-
-          {/* Crisis Hotline Button */}
-          <button
-            onClick={() => setShowCrisisModal(true)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
-              isLight
-                ? "bg-[#FDF2F2] border-[#E8C5C5] text-[#9E3A3A] hover:bg-[#F9E6E6]"
-                : "bg-[#FF4D8D]/15 border-[#FF4D8D]/30 text-[#FF4D8D] hover:bg-[#FF4D8D]/25 shadow-[0_0_12px_rgba(255,77,141,0.2)]"
-            }`}
-          >
-            <PhoneCall className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Khẩn cấp: 1900 599 930</span>
-            <span className="sm:hidden">1900 599 930</span>
-          </button>
 
           {/* Admin Portal Shortcut Button for ADMIN */}
           {user?.role === "ADMIN" && (
@@ -453,56 +435,6 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
           </Link>
         </div>
       </header>
-
-      {/* Emergency Helpline Modal */}
-      {showCrisisModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#171329] border border-[#FF4D8D]/40 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
-            <button
-              onClick={() => setShowCrisisModal(false)}
-              className="absolute top-4 right-4 text-[#A6A0BF] hover:text-[#F7F5FF]"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-3 text-[#FF4D8D] mb-4">
-              <ShieldAlert className="w-7 h-7" />
-              <h3 className="text-lg font-bold">Hỗ trợ khẩn cấp 24/7</h3>
-            </div>
-            <p className="text-xs text-[#A6A0BF] leading-relaxed mb-4">
-              Nếu bạn hoặc người thân đang ở trong trạng thái nguy hiểm, suy nghĩ tiêu cực nghiêm trọng hoặc có ý định tự hại, xin vui lòng KHÔNG chịu đựng một mình. Hãy liên hệ ngay:
-            </p>
-            <div className="space-y-3 bg-[#090813] p-4 rounded-xl border border-[#302848] mb-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-[#716A8E]">Đường dây nóng hỗ trợ tâm lý</p>
-                  <p className="text-lg font-bold text-[#FFCB24]">{CRISIS_HOTLINE_VI.phone}</p>
-                </div>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-                  className="px-3 py-1.5 rounded-lg bg-[#FFCB24] text-black font-semibold text-xs"
-                >
-                  Gọi ngay
-                </a>
-              </div>
-              <div className="border-t border-[#302848] pt-2 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-[#716A8E]">Cấp cứu Y tế Quốc gia</p>
-                  <p className="text-lg font-bold text-[#FF4D8D]">{CRISIS_HOTLINE_VI.emergencyPhone}</p>
-                </div>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.emergencyPhone}`}
-                  className="px-3 py-1.5 rounded-lg bg-[#FF4D8D] text-white font-semibold text-xs"
-                >
-                  Gọi 115
-                </a>
-              </div>
-            </div>
-            <p className="text-[11px] text-[#716A8E] text-center">
-              MIND TRACE AI là công cụ hỗ trợ sức khỏe tinh thần, không thay thế cho can thiệp y tế khẩn cấp.
-            </p>
-          </div>
-        </div>
-      )}
     </>
   );
 }
