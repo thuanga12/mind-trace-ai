@@ -11,6 +11,7 @@ while preserving the exact flat-JSON API contract expected by the Next.js fronte
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import re
 from dataclasses import dataclass
@@ -712,7 +713,7 @@ class PGAsyncCursor:
         return docs
 
     async def to_list(self, length: Optional[int] = None) -> List[Dict[str, Any]]:
-        docs = self._materialize()
+        docs = await asyncio.to_thread(self._materialize)
         if length is not None and length >= 0:
             return docs[:length]
         return docs
@@ -962,31 +963,42 @@ class PGCollectionAdapter:
         return items[0] if items else None
 
     async def count_documents(self, query: Optional[Dict[str, Any]] = None) -> int:
-        with self._session_factory() as db:
-            docs = self._load_all_docs(db)
-        return sum(1 for d in docs if _matches_filter(d, query))
+        def _run() -> int:
+            with self._session_factory() as db:
+                docs = self._load_all_docs(db)
+            return sum(1 for d in docs if _matches_filter(d, query))
+
+        return await asyncio.to_thread(_run)
 
     async def insert_one(self, doc: Dict[str, Any]) -> PGInsertOneResult:
-        with self._session_factory() as db:
-            try:
-                doc_id = self._save_doc(db, doc, is_new=True)
-                db.commit()
-                return PGInsertOneResult(inserted_id=doc_id)
-            except IntegrityError as exc:
-                db.rollback()
-                raise DuplicateKeyError(str(exc)) from exc
+        def _run() -> PGInsertOneResult:
+            with self._session_factory() as db:
+                try:
+                    doc_id = self._save_doc(db, doc, is_new=True)
+                    db.commit()
+                    return PGInsertOneResult(inserted_id=doc_id)
+                except IntegrityError as exc:
+                    db.rollback()
+                    raise DuplicateKeyError(str(exc)) from exc
+
+        return await asyncio.to_thread(_run)
 
     async def insert_many(self, docs: Iterable[Dict[str, Any]]) -> List[str]:
-        ids: List[str] = []
-        with self._session_factory() as db:
-            try:
-                for d in docs:
-                    ids.append(self._save_doc(db, d, is_new=True))
-                db.commit()
-                return ids
-            except IntegrityError as exc:
-                db.rollback()
-                raise DuplicateKeyError(str(exc)) from exc
+        docs_list = list(docs)
+
+        def _run() -> List[str]:
+            ids: List[str] = []
+            with self._session_factory() as db:
+                try:
+                    for d in docs_list:
+                        ids.append(self._save_doc(db, d, is_new=True))
+                    db.commit()
+                    return ids
+                except IntegrityError as exc:
+                    db.rollback()
+                    raise DuplicateKeyError(str(exc)) from exc
+
+        return await asyncio.to_thread(_run)
 
     async def update_one(
         self,
@@ -994,42 +1006,48 @@ class PGCollectionAdapter:
         update: Dict[str, Any],
         upsert: bool = False,
     ) -> PGUpdateResult:
-        with self._session_factory() as db:
-            docs = self._load_all_docs(db)
-            target = next((d for d in docs if _matches_filter(d, query)), None)
-            if target is None:
-                if not upsert:
-                    return PGUpdateResult(matched_count=0, modified_count=0)
-                base_doc = {k: v for k, v in query.items() if not str(k).startswith("$") and not isinstance(v, dict)}
-                new_doc = _apply_update(base_doc, update, is_insert=True)
+        def _run() -> PGUpdateResult:
+            with self._session_factory() as db:
+                docs = self._load_all_docs(db)
+                target = next((d for d in docs if _matches_filter(d, query)), None)
+                if target is None:
+                    if not upsert:
+                        return PGUpdateResult(matched_count=0, modified_count=0)
+                    base_doc = {k: v for k, v in query.items() if not str(k).startswith("$") and not isinstance(v, dict)}
+                    new_doc = _apply_update(base_doc, update, is_insert=True)
+                    try:
+                        upserted_id = self._save_doc(db, new_doc, is_new=True)
+                        db.commit()
+                        return PGUpdateResult(matched_count=0, modified_count=0, upserted_id=upserted_id)
+                    except IntegrityError as exc:
+                        db.rollback()
+                        raise DuplicateKeyError(str(exc)) from exc
+
+                updated_doc = _apply_update(target, update, is_insert=False)
                 try:
-                    upserted_id = self._save_doc(db, new_doc, is_new=True)
+                    self._save_doc(db, updated_doc, is_new=False)
                     db.commit()
-                    return PGUpdateResult(matched_count=0, modified_count=0, upserted_id=upserted_id)
+                    return PGUpdateResult(matched_count=1, modified_count=1)
                 except IntegrityError as exc:
                     db.rollback()
                     raise DuplicateKeyError(str(exc)) from exc
 
-            updated_doc = _apply_update(target, update, is_insert=False)
-            try:
-                self._save_doc(db, updated_doc, is_new=False)
-                db.commit()
-                return PGUpdateResult(matched_count=1, modified_count=1)
-            except IntegrityError as exc:
-                db.rollback()
-                raise DuplicateKeyError(str(exc)) from exc
+        return await asyncio.to_thread(_run)
 
     async def update_many(self, query: Dict[str, Any], update: Dict[str, Any]) -> PGUpdateResult:
-        with self._session_factory() as db:
-            docs = self._load_all_docs(db)
-            matched = [d for d in docs if _matches_filter(d, query)]
-            if not matched:
-                return PGUpdateResult(matched_count=0, modified_count=0)
-            for d in matched:
-                updated_doc = _apply_update(d, update, is_insert=False)
-                self._save_doc(db, updated_doc, is_new=False)
-            db.commit()
-            return PGUpdateResult(matched_count=len(matched), modified_count=len(matched))
+        def _run() -> PGUpdateResult:
+            with self._session_factory() as db:
+                docs = self._load_all_docs(db)
+                matched = [d for d in docs if _matches_filter(d, query)]
+                if not matched:
+                    return PGUpdateResult(matched_count=0, modified_count=0)
+                for d in matched:
+                    updated_doc = _apply_update(d, update, is_insert=False)
+                    self._save_doc(db, updated_doc, is_new=False)
+                db.commit()
+                return PGUpdateResult(matched_count=len(matched), modified_count=len(matched))
+
+        return await asyncio.to_thread(_run)
 
     async def find_one_and_update(
         self,
@@ -1047,33 +1065,13 @@ class PGCollectionAdapter:
         return await self.find_one({"_id": before["_id"]})
 
     async def delete_one(self, query: Dict[str, Any]) -> PGDeleteResult:
-        with self._session_factory() as db:
-            docs = self._load_all_docs(db)
-            target = next((d for d in docs if _matches_filter(d, query)), None)
-            if target is None:
-                return PGDeleteResult(deleted_count=0)
-            doc_id = str(target["_id"])
-            if self._spec.model is not None:
-                row = db.get(self._spec.model, doc_id)
-                if row is not None:
-                    db.delete(row)
-            db.execute(
-                delete(PGCollectionExtra).where(
-                    PGCollectionExtra.collection_name == self.name,
-                    PGCollectionExtra.doc_id == doc_id,
-                )
-            )
-            db.commit()
-            return PGDeleteResult(deleted_count=1)
-
-    async def delete_many(self, query: Dict[str, Any]) -> PGDeleteResult:
-        with self._session_factory() as db:
-            docs = self._load_all_docs(db)
-            matched = [d for d in docs if _matches_filter(d, query)]
-            if not matched:
-                return PGDeleteResult(deleted_count=0)
-            for d in matched:
-                doc_id = str(d["_id"])
+        def _run() -> PGDeleteResult:
+            with self._session_factory() as db:
+                docs = self._load_all_docs(db)
+                target = next((d for d in docs if _matches_filter(d, query)), None)
+                if target is None:
+                    return PGDeleteResult(deleted_count=0)
+                doc_id = str(target["_id"])
                 if self._spec.model is not None:
                     row = db.get(self._spec.model, doc_id)
                     if row is not None:
@@ -1084,8 +1082,34 @@ class PGCollectionAdapter:
                         PGCollectionExtra.doc_id == doc_id,
                     )
                 )
-            db.commit()
-            return PGDeleteResult(deleted_count=len(matched))
+                db.commit()
+                return PGDeleteResult(deleted_count=1)
+
+        return await asyncio.to_thread(_run)
+
+    async def delete_many(self, query: Dict[str, Any]) -> PGDeleteResult:
+        def _run() -> PGDeleteResult:
+            with self._session_factory() as db:
+                docs = self._load_all_docs(db)
+                matched = [d for d in docs if _matches_filter(d, query)]
+                if not matched:
+                    return PGDeleteResult(deleted_count=0)
+                for d in matched:
+                    doc_id = str(d["_id"])
+                    if self._spec.model is not None:
+                        row = db.get(self._spec.model, doc_id)
+                        if row is not None:
+                            db.delete(row)
+                    db.execute(
+                        delete(PGCollectionExtra).where(
+                            PGCollectionExtra.collection_name == self.name,
+                            PGCollectionExtra.doc_id == doc_id,
+                        )
+                    )
+                db.commit()
+                return PGDeleteResult(deleted_count=len(matched))
+
+        return await asyncio.to_thread(_run)
 
     async def aggregate(self, pipeline: List[Dict[str, Any]]) -> PGAsyncCursor:
         def _run() -> List[Dict[str, Any]]:

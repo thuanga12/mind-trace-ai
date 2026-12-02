@@ -8,6 +8,14 @@ from app.core.config import settings
 connect_args = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+elif settings.DATABASE_URL.startswith("postgres"):
+    connect_args = {
+        "connect_timeout": 10,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
+    }
 
 engine_kwargs = {
     "connect_args": connect_args,
@@ -15,7 +23,8 @@ engine_kwargs = {
     "echo": False,
 }
 if not settings.DATABASE_URL.startswith("sqlite"):
-    engine_kwargs["pool_recycle"] = 240
+    engine_kwargs["pool_recycle"] = 180
+    engine_kwargs["pool_timeout"] = 10
     engine_kwargs["pool_size"] = 10
     engine_kwargs["max_overflow"] = 20
 
