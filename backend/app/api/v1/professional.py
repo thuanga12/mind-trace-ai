@@ -236,7 +236,12 @@ async def update_professional_profile(
     if profile_in.provider_type is not None:
         update_fields["provider_type"] = profile_in.provider_type
     if profile_in.avatar_url is not None:
-        update_fields["avatar_url"] = profile_in.avatar_url
+        cleaned_avatar = profile_in.avatar_url.strip()
+        if cleaned_avatar.startswith("data:image/"):
+            from app.api.v1.profile import validate_avatar_data_uri
+            update_fields["avatar_url"] = validate_avatar_data_uri(cleaned_avatar)
+        else:
+            update_fields["avatar_url"] = cleaned_avatar
     if profile_in.bio is not None:
         update_fields["bio"] = profile_in.bio.strip()
     if profile_in.specializations is not None:
@@ -261,10 +266,10 @@ async def update_professional_profile(
     if "avatar_url" in update_fields:
         user_updates["avatar_url"] = update_fields["avatar_url"]
     if user_updates:
-        try:
-            await mongo_db.users.update_one({"_id": ObjectId(current_user.id)}, {"$set": user_updates})
-        except Exception:
-            await mongo_db.users.update_one({"_id": current_user.id}, {"$set": user_updates})
+        uid_conds = [{"_id": current_user.id}]
+        if ObjectId.is_valid(current_user.id):
+            uid_conds.append({"_id": ObjectId(current_user.id)})
+        await mongo_db.users.update_one({"$or": uid_conds}, {"$set": user_updates})
 
     return {"message": "Cập nhật hồ sơ dịch vụ thành công.", "updated_fields": list(update_fields.keys())}
 

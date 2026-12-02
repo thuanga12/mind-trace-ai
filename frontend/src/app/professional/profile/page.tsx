@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   UserCheck,
   ShieldCheck,
@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Sparkles,
   Info,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import {
   professionalApi,
@@ -54,6 +56,40 @@ export default function ProfessionalProfilePage() {
   const [bio, setBio] = useState("");
   const [specializationsStr, setSpecializationsStr] = useState("");
   const [consultationFormats, setConsultationFormats] = useState<string[]>(["online"]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2MB
+
+  const handleSelectAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      setErrorMsg("Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WEBP.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_AVATAR_SIZE) {
+      setErrorMsg("Dung lượng ảnh vượt quá giới hạn 2MB. Vui lòng chọn ảnh nhỏ hơn.");
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setAvatarUrl(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setErrorMsg("Không thể đọc file ảnh. Vui lòng thử lại.");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -185,6 +221,54 @@ export default function ProfessionalProfilePage() {
             <span>Thông tin hiển thị công khai</span>
           </h2>
 
+          {/* Avatar Upload & Preview */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)]">
+            <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-[#548E84]/40 bg-[var(--surface)] flex items-center justify-center shrink-0">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={fullName || "Ảnh đại diện"} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-2xl font-bold text-[#548E84]">
+                  {(fullName || "R").charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="flex-1 space-y-2">
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">Ảnh đại diện Reader</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Hỗ trợ tải ảnh trực tiếp từ máy (JPG, PNG, WEBP — tối đa 2MB) hoặc dán link ảnh bên dưới.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleSelectAvatarFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#326F65] hover:bg-[#28594F] text-white text-xs font-semibold transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Tải ảnh lên</span>
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl("")}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-500 text-xs font-semibold hover:bg-rose-500/20 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa ảnh</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Provider Type Selector (Phase 2) */}
           <div>
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-2">
@@ -288,14 +372,14 @@ export default function ProfessionalProfilePage() {
 
             <div>
               <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                URL Ảnh đại diện
+                Hoặc dán URL Ảnh đại diện (tùy chọn)
               </label>
               <input
                 type="text"
-                value={avatarUrl}
+                value={avatarUrl.startsWith("data:image/") ? "" : avatarUrl}
                 onChange={(e) => setAvatarUrl(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
-                placeholder="https://..."
+                placeholder={avatarUrl.startsWith("data:image/") ? "Đã chọn ảnh tải lên từ máy" : "https://..."}
               />
             </div>
           </div>
