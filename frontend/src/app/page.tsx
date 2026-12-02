@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   Sparkles,
-  PhoneCall,
   Heart,
   Brain,
   BookOpen,
@@ -26,7 +25,6 @@ import {
   LogIn
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
-import { CRISIS_HOTLINE_VI } from "@/lib/utils";
 import { LandingHeader } from "@/components/layout/LandingHeader";
 import { HeroSection } from "@/components/landing/HeroSection";
 import { DailyTarotExperience } from "@/components/tarot/DailyTarotExperience";
@@ -555,22 +553,19 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            {/* Col 4: Crisis Helplines */}
+            {/* Col 4: Care & Connection */}
             <div className="space-y-2.5">
-              <h4 className="text-xs font-bold text-[#FF4D8D] uppercase tracking-wider flex items-center gap-1.5">
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span>Hỗ Trợ Khẩn Cấp (24/7)</span>
+              <h4 className="text-xs font-bold text-[#F7F5FF] uppercase tracking-wider flex items-center gap-1.5">
+                <Heart className="w-3.5 h-3.5 text-[#49C8DC]" />
+                <span>Đồng Hành & Chuyên Gia</span>
               </h4>
-              <p className="text-[11px] leading-relaxed text-[#F7F5FF]">
-                Nếu bạn hoặc người thân đang trong tình trạng nguy cấp hoặc có suy nghĩ tự hại:
+              <p className="text-[11px] leading-relaxed text-[#A6A0BF]">
+                Kết nối cùng chuyên gia tâm lý giàu kinh nghiệm và không gian lắng nghe an toàn cho hành trình cân bằng mỗi ngày.
               </p>
-              <div className="space-y-1 text-[11px]">
-                <p className="text-[#FFCB24] font-bold">
-                  📞 Tổng đài Tâm lý Quốc gia: <span className="underline">1900 599 930</span>
-                </p>
-                <p className="text-[#49C8DC] font-bold">
-                  🚑 Cấp cứu Y tế: <span className="underline">115</span>
-                </p>
+              <div className="pt-1">
+                <Link href="/experts" className="text-[11px] font-semibold text-[#49C8DC] hover:underline">
+                  Khám phá danh bạ chuyên gia →
+                </Link>
               </div>
             </div>
           </div>

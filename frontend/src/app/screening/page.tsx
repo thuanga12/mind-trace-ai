@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   CheckCircle,
   RefreshCw,
-  PhoneCall,
   History,
   Server,
   FileWarning,
@@ -23,7 +22,7 @@ import {
   Hospital,
   Lock,
 } from "lucide-react";
-import { CRISIS_HOTLINE_VI, formatDateVi } from "@/lib/utils";
+import { formatDateVi } from "@/lib/utils";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
 import { fetchWithAuth } from "@/lib/api";
@@ -696,13 +695,6 @@ export default function ScreeningPage() {
                   Hãy nhắn tin hoặc gọi ngay cho một <strong>người thân, bạn bè đáng tin cậy</strong>, hoặc trao đổi
                   trực tiếp với <strong>bác sĩ / chuyên gia tâm lý</strong> để có người đồng hành lúc này.
                 </p>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF4D8D] text-white font-bold text-xs shadow-md hover:opacity-90 mt-1"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>Gọi {CRISIS_HOTLINE_VI.name}: {CRISIS_HOTLINE_VI.phone}</span>
-                </a>
               </div>
 
               <div className="p-4 rounded-xl bg-[#090813]/90 border border-[#FF4D8D]/50 space-y-2">
@@ -711,16 +703,8 @@ export default function ScreeningPage() {
                   <span>2. Nếu bạn đang gặp nguy hiểm ngay lúc này</span>
                 </div>
                 <p className="text-xs text-[#F7F5FF] leading-relaxed">
-                  Vui lòng <strong>gọi ngay cấp cứu y tế {CRISIS_HOTLINE_VI.emergencyPhone}</strong> hoặc{" "}
-                  <strong>đến ngay cơ sở cấp cứu y tế gần nhất</strong> để được bảo vệ và hỗ trợ trực tiếp.
+                  Vui lòng <strong>đến ngay cơ sở y tế gần nhất</strong> hoặc nhờ người thân bên cạnh hỗ trợ trực tiếp để được bảo vệ an toàn.
                 </p>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.emergencyPhone}`}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FFCB24] text-black font-extrabold text-xs shadow-md hover:opacity-90 mt-1"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>Gọi Cấp cứu Y tế Quốc gia: {CRISIS_HOTLINE_VI.emergencyPhone}</span>
-                </a>
               </div>
             </div>
 

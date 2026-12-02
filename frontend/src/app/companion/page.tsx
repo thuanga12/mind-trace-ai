@@ -6,7 +6,6 @@ import {
   Send,
   Sparkles,
   ShieldAlert,
-  PhoneCall,
   User,
   RefreshCw,
   AlertCircle,
@@ -375,23 +374,14 @@ export default function CompanionPage() {
 
       {/* Crisis Escalation Banner */}
       {hasCrisisTrigger && (
-        <div className="p-4 rounded-2xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#F7F5FF]">
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-[#FF4D8D] shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-[#FF4D8D]">Hỗ trợ khẩn cấp 24/7</p>
-              <p className="text-[#D7D2EC] mt-0.5">
-                Nếu bạn đang gặp nguy hiểm hoặc có ý định tự gây hại, hãy liên hệ ngay người thân, cơ sở y tế gần nhất hoặc gọi cấp cứu.
-              </p>
-            </div>
+        <div className="p-4 rounded-2xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/40 flex items-start gap-2.5 text-xs text-[#F7F5FF]">
+          <ShieldAlert className="w-5 h-5 text-[#FF4D8D] shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold text-[#FF4D8D]">Lưu ý hỗ trợ an toàn</p>
+            <p className="text-[#D7D2EC] mt-0.5">
+              Nếu bạn đang cảm thấy quá tải hoặc có ý định tự gây hại, hãy chia sẻ ngay với người thân đáng tin cậy, chuyên gia tâm lý hoặc cơ sở y tế gần nhất.
+            </p>
           </div>
-          <a
-            href="tel:115"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF4D8D] text-white font-bold text-xs shrink-0 self-start sm:self-auto"
-          >
-            <PhoneCall className="w-3.5 h-3.5" />
-            <span>Gọi Cấp cứu 115</span>
-          </a>
         </div>
       )}
 

@@ -177,21 +177,19 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
   return (
     <>
       <header
-        className={`sticky top-0 z-30 h-16 backdrop-blur-md border-b px-4 lg:px-8 flex items-center justify-between transition-colors duration-200 motion-reduce:transition-none ${
-          isLight
-            ? "bg-[#FFFFFF]/90 border-[#DCE7E1] text-[#2F3532]"
-            : "bg-[#090813]/90 border-[#302848] text-[#F7F5FF]"
-        }`}
+        className={`sticky top-0 z-30 h-16 backdrop-blur-md border-b px-4 lg:px-8 flex items-center justify-between transition-colors duration-200 motion-reduce:transition-none ${isLight
+          ? "bg-[#FFFFFF]/90 border-[#DCE7E1] text-[#2F3532]"
+          : "bg-[#090813]/90 border-[#302848] text-[#F7F5FF]"
+          }`}
       >
         {/* Left: Mobile Toggle & Breadcrumb */}
         <div className="flex items-center gap-3">
           <button
             onClick={onToggleMobileMenu}
-            className={`lg:hidden p-2 rounded-lg transition-colors ${
-              isLight
-                ? "text-[#57615A] hover:text-[#2F3532] hover:bg-[#F1F6F3]"
-                : "text-[#A6A0BF] hover:text-[#F7F5FF] hover:bg-[#171329]"
-            }`}
+            className={`lg:hidden p-2 rounded-lg transition-colors ${isLight
+              ? "text-[#57615A] hover:text-[#2F3532] hover:bg-[#F1F6F3]"
+              : "text-[#A6A0BF] hover:text-[#F7F5FF] hover:bg-[#171329]"
+              }`}
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -204,9 +202,8 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
             </Link>
             <span className={`text-xs hidden sm:inline ${isLight ? "text-[#A0ABA4]" : "text-[#716A8E]"}`}>/</span>
             <span
-              className={`text-sm font-semibold truncate max-w-[160px] sm:max-w-[220px] lg:max-w-none ${
-                isLight ? "text-[#2F3532]" : "text-[#EDF5F2]"
-              }`}
+              className={`text-sm font-semibold truncate max-w-[160px] sm:max-w-[220px] lg:max-w-none ${isLight ? "text-[#2F3532]" : "text-[#EDF5F2]"
+                }`}
             >
               {getBreadcrumbTitle()}
             </span>
@@ -217,18 +214,16 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
         <div className="hidden md:flex items-center flex-1 max-w-sm lg:max-w-md mx-4 lg:mx-6">
           <div className="relative w-full">
             <Search
-              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
-                isLight ? "text-[#6D756F]" : "text-[#716A8E]"
-              }`}
+              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${isLight ? "text-[#6D756F]" : "text-[#716A8E]"
+                }`}
             />
             <input
               type="text"
               placeholder="Tìm kiếm nhật ký, chuyên gia, trắc nghiệm tâm lý..."
-              className={`w-full border text-xs rounded-xl pl-9 pr-4 py-2 focus:outline-none transition-colors ${
-                isLight
-                  ? "bg-[#F7F4EC] border-[#DCE7E1] text-[#2F3532] placeholder-[#6D756F] focus:border-[#548E84]"
-                  : "bg-[#171329] border-[#302848] text-[#F7F5FF] placeholder-[#716A8E] focus:border-[#6457E8]"
-              }`}
+              className={`w-full border text-xs rounded-xl pl-9 pr-4 py-2 focus:outline-none transition-colors ${isLight
+                ? "bg-[#F7F4EC] border-[#DCE7E1] text-[#2F3532] placeholder-[#6D756F] focus:border-[#548E84]"
+                : "bg-[#171329] border-[#302848] text-[#F7F5FF] placeholder-[#716A8E] focus:border-[#6457E8]"
+                }`}
             />
           </div>
         </div>
@@ -242,11 +237,10 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
           {user?.role === "ADMIN" && (
             <Link
               href="/admin"
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
-                isLight
-                  ? "bg-[#F7F4EC] border-[#DCE7E1] text-[#2F3532] hover:border-[#548E84]"
-                  : "bg-[#FFCB24]/15 border-[#FFCB24]/50 text-[#FFCB24] hover:bg-[#FFCB24]/25 shadow-glow"
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${isLight
+                ? "bg-[#F7F4EC] border-[#DCE7E1] text-[#2F3532] hover:border-[#548E84]"
+                : "bg-[#FFCB24]/15 border-[#FFCB24]/50 text-[#FFCB24] hover:bg-[#FFCB24]/25 shadow-glow"
+                }`}
             >
               <ShieldAlert className={`w-3.5 h-3.5 ${isLight ? "text-[#548E84]" : "text-[#FFCB24]"}`} />
               <span className="hidden sm:inline">Admin Portal</span>
@@ -257,11 +251,10 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
           {/* AI Shortcut Button */}
           <Link
             href="/companion"
-            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
-              isLight
-                ? "bg-[#E6F4EE] border-[#A9C4AE] text-[#2F3532] hover:bg-[#DAEDE5]"
-                : "bg-[#211B38] border-[#6457E8]/50 text-[#F7F5FF] hover:border-[#6457E8] shadow-glow"
-            }`}
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${isLight
+              ? "bg-[#E6F4EE] border-[#A9C4AE] text-[#2F3532] hover:bg-[#DAEDE5]"
+              : "bg-[#211B38] border-[#6457E8]/50 text-[#F7F5FF] hover:border-[#6457E8] shadow-glow"
+              }`}
           >
             <Sparkles className={`w-3.5 h-3.5 ${isLight ? "text-[#548E84]" : "text-[#FFCB24]"}`} />
             <span>Trợ lý AI</span>
@@ -276,19 +269,17 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
                   fetchNotifications();
                 }
               }}
-              className={`p-2 rounded-lg transition-colors relative ${
-                isLight
-                  ? "text-[#57615A] hover:text-[#2F3532] hover:bg-[#F1F6F3]"
-                  : "text-[#A6A0BF] hover:text-[#F7F5FF] hover:bg-[#171329]"
-              }`}
+              className={`p-2 rounded-lg transition-colors relative ${isLight
+                ? "text-[#57615A] hover:text-[#2F3532] hover:bg-[#F1F6F3]"
+                : "text-[#A6A0BF] hover:text-[#F7F5FF] hover:bg-[#171329]"
+                }`}
               aria-label="Thông báo"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
                 <span
-                  className={`absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center ring-2 ${
-                    isLight ? "bg-[#548E84] ring-white" : "bg-[#6457E8] ring-[#090813]"
-                  }`}
+                  className={`absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center ring-2 ${isLight ? "bg-[#548E84] ring-white" : "bg-[#6457E8] ring-[#090813]"
+                    }`}
                 >
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
@@ -297,14 +288,12 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
 
             {showNotifications && (
               <div
-                className={`absolute right-0 mt-2 w-80 sm:w-96 border rounded-2xl shadow-xl p-3 z-50 ${
-                  isLight ? "bg-[#FFFFFF] border-[#DCE7E1]" : "bg-[#171329] border-[#302848] shadow-card"
-                }`}
+                className={`absolute right-0 mt-2 w-80 sm:w-96 border rounded-2xl shadow-xl p-3 z-50 ${isLight ? "bg-[#FFFFFF] border-[#DCE7E1]" : "bg-[#171329] border-[#302848] shadow-card"
+                  }`}
               >
                 <div
-                  className={`flex items-center justify-between pb-2 border-b mb-2.5 ${
-                    isLight ? "border-[#DCE7E1]" : "border-[#302848]"
-                  }`}
+                  className={`flex items-center justify-between pb-2 border-b mb-2.5 ${isLight ? "border-[#DCE7E1]" : "border-[#302848]"
+                    }`}
                 >
                   <div className="flex items-center gap-2">
                     <span className={`text-xs font-semibold ${isLight ? "text-[#2F3532]" : "text-[#F7F5FF]"}`}>
@@ -312,9 +301,8 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
                     </span>
                     {unreadCount > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          isLight ? "bg-[#E6F4EE] text-[#548E84]" : "bg-[#6457E8]/20 text-[#6457E8]"
-                        }`}
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isLight ? "bg-[#E6F4EE] text-[#548E84]" : "bg-[#6457E8]/20 text-[#6457E8]"
+                          }`}
                       >
                         {unreadCount} mới
                       </span>
@@ -323,9 +311,8 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
                   {unreadCount > 0 && (
                     <button
                       onClick={handleMarkAllRead}
-                      className={`text-[11px] font-medium cursor-pointer transition-colors ${
-                        isLight ? "text-[#548E84] hover:opacity-80" : "text-[#49C8DC] hover:text-[#49C8DC]/80"
-                      }`}
+                      className={`text-[11px] font-medium cursor-pointer transition-colors ${isLight ? "text-[#548E84] hover:opacity-80" : "text-[#49C8DC] hover:text-[#49C8DC]/80"
+                        }`}
                     >
                       Đã đọc tất cả
                     </button>
@@ -349,21 +336,19 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
                         <div
                           key={n.id}
                           onClick={() => handleNotificationClick(n)}
-                          className={`p-2.5 rounded-xl border transition-all cursor-pointer flex gap-2.5 text-left relative group ${
-                            isLight
-                              ? !n.is_read
-                                ? "bg-[#F3F8F5] border-[#A9C4AE] hover:border-[#548E84]"
-                                : "bg-[#FFFFFF] hover:bg-[#F7F4EC] border-[#DCE7E1]"
-                              : !n.is_read
-                                ? "bg-[#211B38] border-[#6457E8]/40 hover:border-[#6457E8]"
-                                : "bg-[#211B38]/40 hover:bg-[#211B38]/80 border-[#302848]/60 opacity-85 hover:opacity-100"
-                          }`}
+                          className={`p-2.5 rounded-xl border transition-all cursor-pointer flex gap-2.5 text-left relative group ${isLight
+                            ? !n.is_read
+                              ? "bg-[#F3F8F5] border-[#A9C4AE] hover:border-[#548E84]"
+                              : "bg-[#FFFFFF] hover:bg-[#F7F4EC] border-[#DCE7E1]"
+                            : !n.is_read
+                              ? "bg-[#211B38] border-[#6457E8]/40 hover:border-[#6457E8]"
+                              : "bg-[#211B38]/40 hover:bg-[#211B38]/80 border-[#302848]/60 opacity-85 hover:opacity-100"
+                            }`}
                         >
                           {!n.is_read && (
                             <span
-                              className={`absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full ${
-                                isLight ? "bg-[#548E84]" : "bg-[#6457E8]"
-                              }`}
+                              className={`absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full ${isLight ? "bg-[#548E84]" : "bg-[#6457E8]"
+                                }`}
                             />
                           )}
                           <div className={`p-1.5 rounded-lg h-fit shrink-0 ${isLight ? "bg-[#E6F4EE]" : "bg-[#090813]"}`}>
@@ -374,9 +359,8 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
                               {n.title}
                             </p>
                             <p
-                              className={`text-[11px] mt-0.5 line-clamp-2 leading-relaxed ${
-                                isLight ? "text-[#6D756F]" : "text-[#A6A0BF]"
-                              }`}
+                              className={`text-[11px] mt-0.5 line-clamp-2 leading-relaxed ${isLight ? "text-[#6D756F]" : "text-[#A6A0BF]"
+                                }`}
                             >
                               {n.message}
                             </p>
@@ -396,22 +380,19 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
           {/* User Avatar & Menu */}
           <Link
             href="/profile"
-            className={`flex items-center gap-2 pl-2 border-l text-left hover:opacity-90 transition-opacity ${
-              isLight ? "border-[#DCE7E1]" : "border-[#302848]"
-            }`}
+            className={`flex items-center gap-2 pl-2 border-l text-left hover:opacity-90 transition-opacity ${isLight ? "border-[#DCE7E1]" : "border-[#302848]"
+              }`}
           >
             <div
-              className={`w-8 h-8 rounded-full overflow-hidden border ${
-                isLight ? "bg-[#E6F4EE] border-[#A9C4AE]" : "bg-[#211B38] border-[#6457E8]/60"
-              }`}
+              className={`w-8 h-8 rounded-full overflow-hidden border ${isLight ? "bg-[#E6F4EE] border-[#A9C4AE]" : "bg-[#211B38] border-[#6457E8]/60"
+                }`}
             >
               {user?.avatarUrl ? (
                 <img src={user.avatarUrl} alt={user.fullName} className="w-full h-full object-cover" />
               ) : (
                 <div
-                  className={`w-full h-full flex items-center justify-center text-xs font-bold ${
-                    isLight ? "text-[#548E84]" : "text-[#6457E8]"
-                  }`}
+                  className={`w-full h-full flex items-center justify-center text-xs font-bold ${isLight ? "text-[#548E84]" : "text-[#6457E8]"
+                    }`}
                 >
                   {user?.fullName.charAt(0) || "U"}
                 </div>
