@@ -138,17 +138,20 @@ class PGProfessional(PGBase):
     __tablename__ = "professionals"
     __table_args__ = (
         Index("ix_professionals_verified", "is_verified"),
+        Index("ix_professionals_provider_type_mod", "provider_type", "moderation_status", "is_hidden"),
     )
 
     id = Column(String(64), primary_key=True, default=generate_uuid)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True)
     full_name = Column(String(255), nullable=False)
     title = Column(String(255), nullable=False, default="")
+    provider_type = Column(String(32), nullable=False, default="BOTH")  # TAROT_READER | NUMEROLOGY_READER | BOTH
     specialty = Column(String(255), nullable=True)
     hospital = Column(String(255), nullable=True)
     bio = Column(Text, nullable=False, default="")
     hourly_rate = Column(String(100), nullable=True)
     consultation_fee = Column(Integer, nullable=True)
+    session_duration_minutes = Column(Integer, nullable=False, default=45)
     specializations = Column(JSONBCompat, nullable=True)
     available_slots = Column(JSONBCompat, nullable=True)
     experience_years = Column(Integer, nullable=False, default=0)
@@ -156,6 +159,9 @@ class PGProfessional(PGBase):
     reviews_count = Column(Integer, nullable=False, default=0)
     avatar_url = Column(Text, nullable=True)
     is_verified = Column(Boolean, nullable=False, default=False)
+    moderation_status = Column(String(32), nullable=False, default="pending")  # pending | approved | rejected | hidden
+    moderation_reason = Column(Text, nullable=True)
+    is_hidden = Column(Boolean, nullable=False, default=False)
     is_demonstration_data = Column(Boolean, nullable=False, default=False)
     legacy_mongo_id = Column(String(64), unique=True, index=True, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
@@ -180,6 +186,7 @@ class PGAppointment(PGBase):
     __table_args__ = (
         Index("ix_appointments_user_status_created", "user_id", "status", "created_at"),
         Index("ix_appointments_pro_status", "professional_id", "status"),
+        Index("ix_appointments_service_category", "service_category"),
     )
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
@@ -188,10 +195,34 @@ class PGAppointment(PGBase):
     scheduled_time = Column(String(100), nullable=False)
     scheduled_at = Column(DateTime(timezone=True), nullable=True)
     format = Column(String(50), nullable=False, default="online")
+    service_category = Column(String(32), nullable=False, default="TAROT_NUMEROLOGY")  # TAROT_NUMEROLOGY | LEGACY_CONSULTATION
+    service_type = Column(String(32), nullable=False, default="TAROT")  # TAROT | NUMEROLOGY | BOTH | LEGACY_MENTAL_HEALTH
     status = Column(String(32), nullable=False, default="confirmed")
     notes = Column(Text, nullable=True)
     is_demonstration_data = Column(Boolean, nullable=False, default=False)
     legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGProviderReport(PGBase):
+    """Violation reports submitted by users against Tarot / Numerology providers."""
+
+    __tablename__ = "provider_reports"
+    __table_args__ = (
+        Index("ix_provider_reports_status_created", "status", "created_at"),
+        Index("ix_provider_reports_provider", "provider_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    provider_id = Column(String(64), ForeignKey("professionals.id", ondelete="CASCADE"), nullable=False)
+    reporter_user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reason_code = Column(String(64), nullable=False, default="other")
+    description = Column(Text, nullable=False, default="")
+    status = Column(String(32), nullable=False, default="pending")  # pending | reviewed | action_taken | dismissed
+    admin_note = Column(Text, nullable=True)
+    resolved_by = Column(String(36), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 

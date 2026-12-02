@@ -816,12 +816,20 @@ class ReportCreate(BaseModel):
 # 12. PROFESSIONAL & APPOINTMENT SCHEMAS
 # ============================================================
 
+ProviderType = Literal["TAROT_READER", "NUMEROLOGY_READER", "BOTH"]
+ProviderModerationStatus = Literal["pending", "approved", "rejected", "hidden"]
+BookingServiceType = Literal["TAROT", "NUMEROLOGY", "BOTH"]
+ProviderReportReason = Literal["medical_claim", "misleading_ads", "inappropriate_behavior", "scam", "other"]
+
+
 class AppointmentCreate(BaseModel):
     professional_id: str
 
     scheduled_time: str
 
     format: str = "online_video"
+
+    service_type: BookingServiceType = "TAROT"
 
     notes: Optional[str] = None
 
@@ -838,6 +846,8 @@ class AppointmentOut(BaseModel):
     scheduled_time: str
 
     format: str = "online_video"
+    service_category: str = "TAROT_NUMEROLOGY"
+    service_type: str = "TAROT"
     status: str = "confirmed"
 
     notes: Optional[str] = None
@@ -856,23 +866,44 @@ class ProfessionalOut(BaseModel):
     avatar_url: str = ""
 
     title: str
+    provider_type: str = "BOTH"
     bio: str
     hourly_rate: str
+    session_duration_minutes: int = 45
 
     specializations: List[str] = Field(default_factory=list)
 
-    experience_years: int = 5
+    experience_years: int = 2
 
     rating: float = 5.0
     reviews_count: int = 0
 
     is_verified: bool = False
-    is_demonstration_data: bool = True
+    moderation_status: str = "pending"
+    is_hidden: bool = False
+    is_demonstration_data: bool = False
 
     credentials: List[str] = Field(default_factory=list)
 
     available_slots: List[str] = Field(default_factory=list)
     booked_slots: List[str] = Field(default_factory=list)
+
+
+class ProviderReportCreate(BaseModel):
+    reason_code: ProviderReportReason
+    description: str = Field(..., min_length=5, max_length=1500)
+
+
+class ProviderReportResolveIn(BaseModel):
+    status: Literal["reviewed", "action_taken", "dismissed"]
+    admin_note: Optional[str] = Field(None, max_length=1000)
+    hide_provider: bool = False
+
+
+class AdminProviderModerationIn(BaseModel):
+    moderation_status: ProviderModerationStatus
+    reason: Optional[str] = Field(None, max_length=500)
+    provider_type: Optional[ProviderType] = None
 
 
 # ============================================================
@@ -1199,11 +1230,13 @@ class AdminAuditLogOut(BaseModel):
 class ProfessionalProfileUpdate(BaseModel):
     full_name: Optional[str] = Field(None, min_length=1, max_length=100)
     title: Optional[str] = Field(None, max_length=150)
+    provider_type: Optional[ProviderType] = None
     avatar_url: Optional[str] = None
     bio: Optional[str] = None
     specializations: Optional[List[str]] = None
     experience_years: Optional[int] = Field(None, ge=0, le=70)
     hourly_rate: Optional[str] = Field(None, max_length=100)
+    session_duration_minutes: Optional[int] = Field(None, ge=15, le=180)
     consultation_formats: Optional[List[str]] = None
 
 

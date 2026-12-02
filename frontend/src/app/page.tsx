@@ -563,8 +563,8 @@ export default function LandingPage() {
                 Kết nối cùng chuyên gia tâm lý giàu kinh nghiệm và không gian lắng nghe an toàn cho hành trình cân bằng mỗi ngày.
               </p>
               <div className="pt-1">
-                <Link href="/experts" className="text-[11px] font-semibold text-[#49C8DC] hover:underline">
-                  Khám phá danh bạ chuyên gia →
+                <Link href="/support-centers" className="text-[11px] font-semibold text-[#49C8DC] hover:underline">
+                  Tìm cơ sở hỗ trợ tâm lý chính thống →
                 </Link>
               </div>
             </div>

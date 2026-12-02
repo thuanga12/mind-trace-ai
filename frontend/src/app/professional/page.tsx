@@ -61,9 +61,9 @@ export default function ProfessionalDashboardPage() {
               <AlertTriangle className="w-6 h-6 animate-pulse" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#F7F5FF]">Hồ sơ chuyên gia đang chờ Quản trị viên duyệt xác minh</h3>
+              <h3 className="text-sm font-bold text-[#F7F5FF]">Hồ sơ Reader đang chờ Quản trị viên kiểm duyệt</h3>
               <p className="text-xs text-[#A6A0BF] mt-0.5">
-                Bạn cần hoàn thiện thông tin bằng cấp, chứng chỉ tại mục Hồ sơ. Sau khi Admin phê duyệt, hệ thống sẽ mở tính năng nhận lịch tư vấn từ người dùng.
+                Hãy hoàn thiện thông tin loại dịch vụ (Tarot / Thần số học), giới thiệu và giá mỗi phiên tại mục Hồ sơ. Sau khi Admin duyệt, hồ sơ của bạn sẽ xuất hiện trên danh bạ công khai và mở nhận lịch đặt.
               </p>
             </div>
           </div>
@@ -80,34 +80,41 @@ export default function ProfessionalDashboardPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-[#F7F5FF]">Bảng Điều Khiển Chuyên Gia</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-black tracking-tight text-[var(--text-primary)]">Bảng Điều Khiển Reader</h1>
             {stats?.is_verified && (
               <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#10B981]/15 border border-[#10B981]/30 text-[#10B981] text-xs font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Đã chứng nhận
+                Đã duyệt hiển thị
               </span>
             )}
           </div>
-          <p className="text-xs text-[#A6A0BF] mt-1">
-            Tổng quan lịch tư vấn tâm lý, người tham vấn và thời gian làm việc trực tuyến
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
+            Tổng quan lịch xem Tarot & Thần số học sắp tới, khung giờ còn trống, khách đặt lịch và tin nhắn của khách
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Link
             href="/professional/schedule"
-            className="px-4 py-2 rounded-xl bg-[#171329] hover:bg-[#211B38] border border-[#302848] text-xs font-semibold text-[#F7F5FF] flex items-center gap-2 transition-colors"
+            className="px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-secondary)] border border-[var(--border)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2 transition-colors"
           >
             <Clock className="w-4 h-4 text-[#49C8DC]" />
-            <span>Cài đặt giờ rảnh</span>
+            <span>Khung giờ làm việc</span>
+          </Link>
+          <Link
+            href="/professional/chat"
+            className="px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-secondary)] border border-[var(--border)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2 transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-[#FFCB24]" />
+            <span>Tin nhắn khách ({stats?.unread_messages_count ?? 0})</span>
           </Link>
           <Link
             href="/professional/appointments"
             className="px-4 py-2 rounded-xl bg-[#6457E8] hover:bg-[#786DF0] text-xs font-semibold text-white flex items-center gap-2 transition-colors shadow-glow"
           >
             <Calendar className="w-4 h-4" />
-            <span>Xem tất cả lịch hẹn</span>
+            <span>Tất cả lịch xem</span>
           </Link>
         </div>
       </div>
@@ -123,7 +130,7 @@ export default function ProfessionalDashboardPage() {
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
         <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Tổng lịch hẹn</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Tổng số phiên</span>
             <span className="w-7 h-7 rounded-lg bg-[var(--soft-blue)] text-[var(--primary)] flex items-center justify-center">
               <Calendar className="w-3.5 h-3.5" />
             </span>
@@ -131,25 +138,27 @@ export default function ProfessionalDashboardPage() {
           <div className="text-2xl font-bold text-[var(--text-primary)]">
             {isLoading ? "..." : stats?.total_appointments ?? 0}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Tất cả phiên</span>
+          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Tất cả phiên đã đặt</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Lịch hôm nay</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Khung giờ còn trống</span>
             <span className="w-7 h-7 rounded-lg bg-[#FEF6E4] dark:bg-[#3A301C] text-[#B57B14] dark:text-[#F3C969] flex items-center justify-center">
               <Clock className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="text-2xl font-bold text-[var(--text-primary)]">
-            {isLoading ? "..." : stats?.today_appointments ?? 0}
+            {isLoading ? "..." : stats?.available_slots_count ?? 0}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Cần chuẩn bị</span>
+          <span className="text-[11px] text-[var(--text-secondary)] mt-1">
+            / {stats?.total_slots_count ?? 0} khung giờ
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Lịch sắp tới</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Lịch xem sắp tới</span>
             <span className="w-7 h-7 rounded-lg bg-[var(--soft-green)] text-[var(--primary)] flex items-center justify-center">
               <CalendarDays className="w-3.5 h-3.5" />
             </span>
@@ -170,25 +179,25 @@ export default function ProfessionalDashboardPage() {
           <div className="text-2xl font-bold text-[var(--text-primary)]">
             {isLoading ? "..." : stats?.completed_appointments ?? 0}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Đã tham vấn xong</span>
+          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Đã hoàn thành</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Bị hủy / từ chối</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Tin nhắn mới</span>
             <span className="w-7 h-7 rounded-lg bg-[#FDEEEF] dark:bg-[#3A2227] text-[#B85463] dark:text-[#E89BA6] flex items-center justify-center">
-              <XCircle className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="text-2xl font-bold text-[var(--text-primary)]">
-            {isLoading ? "..." : stats?.cancelled_appointments ?? 0}
+            {isLoading ? "..." : stats?.unread_messages_count ?? 0}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Hủy hoặc từ chối</span>
+          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Tin chưa đọc</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Khách hàng</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Khách đặt lịch</span>
             <span className="w-7 h-7 rounded-lg bg-[var(--soft-blue)] text-[var(--primary)] flex items-center justify-center">
               <Users className="w-3.5 h-3.5" />
             </span>
@@ -196,7 +205,7 @@ export default function ProfessionalDashboardPage() {
           <div className="text-2xl font-bold text-[var(--text-primary)]">
             {isLoading ? "..." : stats?.unique_clients_count ?? 0}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Người đã đặt hẹn</span>
+          <span className="text-[11px] text-[var(--text-secondary)] mt-1">Khách hàng riêng</span>
         </div>
       </div>
 

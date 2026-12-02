@@ -181,7 +181,7 @@ async def _authorize_conversation_participant(
         if not current_user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản Chuyên gia cần được Admin phê duyệt xác minh trước khi nhắn tin với khách hàng.",
+                detail="Hồ sơ Reader cần được Admin duyệt trước khi nhắn tin với khách hàng.",
             )
         pro_profile = await _find_pro_profile_for_user(db, current_user.id)
         pro_profile_id = str(pro_profile.get("id", "")) if pro_profile else ""
@@ -191,7 +191,7 @@ async def _authorize_conversation_participant(
             sender_name = (
                 (pro_profile.get("full_name") if pro_profile else None)
                 or current_user.full_name
-                or "Chuyên gia"
+                or "Reader"
             )
             return "PROFESSIONAL", conv_user_id, sender_name
 
@@ -223,7 +223,7 @@ async def list_chat_rooms(
         if not current_user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản Chuyên gia cần được Admin phê duyệt xác minh trước khi sử dụng mục tin nhắn.",
+                detail="Hồ sơ Reader cần được Admin duyệt trước khi sử dụng mục tin nhắn.",
             )
         pro_profile = await _find_pro_profile_for_user(db, current_user.id)
         pro_id = str(pro_profile.get("id", "")) if pro_profile else ""
@@ -295,15 +295,15 @@ async def list_chat_rooms(
             peer_id = uid
             peer_name = latest_apt.get("user_name") or latest_apt.get("user_email") or "Khách hàng"
             peer_role = "USER"
-            peer_title = "Khách hàng tham vấn"
+            peer_title = "Khách đặt lịch"
             peer_avatar = None
             peer_is_verified = False
         else:
             pro_doc = await db.professionals.find_one({"id": pid})
             peer_id = str((pro_doc.get("user_id") if pro_doc else None) or latest_apt.get("professional_user_id") or pid)
-            peer_name = (pro_doc.get("full_name") if pro_doc else None) or latest_apt.get("professional_name") or "Chuyên gia tư vấn"
+            peer_name = (pro_doc.get("full_name") if pro_doc else None) or latest_apt.get("professional_name") or "Reader"
             peer_role = "PROFESSIONAL"
-            peer_title = (pro_doc.get("title") if pro_doc else None) or latest_apt.get("professional_title") or "Chuyên gia tâm lý"
+            peer_title = (pro_doc.get("title") if pro_doc else None) or latest_apt.get("professional_title") or "Reader Tarot & Thần số học"
             peer_avatar = (pro_doc.get("avatar_url") if pro_doc else None) or ""
             peer_is_verified = bool(pro_doc.get("is_verified", False)) if pro_doc else False
 

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 
 from app.core.deps import require_professional, require_verified_professional, MongoUser
 from app.core.mongodb import MongoDBManager
+from app.core.provider_policy import validate_no_medical_claims, validate_no_medical_claims_list
 from app.api.v1.notifications import create_user_notification
 from app.schemas.schemas import (
     ProfessionalProfileUpdate,
@@ -38,25 +39,29 @@ async def _get_or_create_pro_profile(db, current_user: MongoUser) -> dict:
             "id": f"pro_{current_user.id}",
             "user_id": current_user.id,
             "email": current_user.email,
-            "full_name": current_user.full_name or "Chuyên gia tư vấn",
-            "title": "Chuyên gia Tham vấn Tâm lý",
+            "full_name": current_user.full_name or "Reader Tarot & Thần số học",
+            "title": "Reader Tarot & Thần số học",
+            "provider_type": "BOTH",
             "avatar_url": current_user.avatar_url,
-            "bio": "Chuyên gia tham vấn tâm lý đồng hành cùng bạn trên hành trình chữa lành và cân bằng nội tâm.",
-            "specializations": ["Tham vấn tâm lý", "Quản lý căng thẳng & Lo âu"],
-            "experience_years": 3,
+            "bio": "Cung cấp dịch vụ đọc bài Tarot và giải mã Thần số học trực tuyến theo hướng chiêm nghiệm, gợi mở góc nhìn và giải trí lành mạnh.",
+            "specializations": ["Trải bài Tarot định hướng", "Thần số học ngày sinh & tên gọi"],
+            "experience_years": 2,
             "rating": 5.0,
             "reviews_count": 0,
-            "hourly_rate": "500.000 đ / phiên 50 phút",
+            "hourly_rate": "300.000 đ / phiên 45 phút",
+            "session_duration_minutes": 45,
             "consultation_formats": ["online"],
             "is_verified": bool(current_user.is_verified),
+            "moderation_status": "approved" if current_user.is_verified else "pending",
+            "is_hidden": False,
             "is_demonstration_data": False,
             "credentials": [],
             "available_slots": [
-                "Thứ Hai: 09:00 - 10:00 (GMT+7)",
-                "Thứ Ba: 14:00 - 15:00 (GMT+7)",
-                "Thứ Tư: 10:00 - 11:00 (GMT+7)",
-                "Thứ Năm: 15:00 - 16:00 (GMT+7)",
-                "Thứ Sáu: 09:00 - 10:00 (GMT+7)",
+                "Thứ Hai: 09:00 - 09:45 (GMT+7)",
+                "Thứ Ba: 14:00 - 14:45 (GMT+7)",
+                "Thứ Tư: 19:30 - 20:15 (GMT+7)",
+                "Thứ Năm: 20:00 - 20:45 (GMT+7)",
+                "Thứ Sáu: 19:00 - 19:45 (GMT+7)",
             ],
             "days_off": ["Chủ Nhật"],
             "created_at": now,
@@ -67,11 +72,16 @@ async def _get_or_create_pro_profile(db, current_user: MongoUser) -> dict:
     else:
         # Sync is_verified from user account if updated by Admin
         if pro.get("is_verified") != current_user.is_verified:
+            new_mod = pro.get("moderation_status")
+            if current_user.is_verified and new_mod in (None, "pending"):
+                new_mod = "approved"
             await db.professionals.update_one(
                 {"_id": pro["_id"]},
-                {"$set": {"is_verified": current_user.is_verified, "user_id": current_user.id}}
+                {"$set": {"is_verified": current_user.is_verified, "user_id": current_user.id, "moderation_status": new_mod or "pending"}}
             )
             pro["is_verified"] = current_user.is_verified
+            if new_mod:
+                pro["moderation_status"] = new_mod
 
     return pro
 
@@ -115,20 +125,54 @@ async def get_professional_stats(
         if a.get("status") in ["confirmed", "pending"] and today_weekday in str(a.get("scheduled_time", ""))
     )
 
+    # Available vs booked slots count
+    all_slots = pro.get("available_slots") or []
+    booked_slot_set = {
+        a.get("scheduled_time")
+        for a in all_apts
+        if a.get("status") in ["confirmed", "pending"] and a.get("scheduled_time")
+    }
+    available_slots_count = sum(1 for s in all_slots if s not in booked_slot_set)
+
+    # Unread client messages count
+    unread_messages_count = 0
+    try:
+        convs = await mongo_db.consultation_conversations.find(
+            {"$or": [{"professional_id": pro_id}, {"professional_user_id": current_user.id}]}
+        ).to_list(length=200)
+        conv_ids = [str(c.get("_id")) for c in convs if c.get("_id")]
+        if conv_ids:
+            unread_messages_count = await mongo_db.consultation_messages.count_documents({
+                "conversation_id": {"$in": conv_ids},
+                "sender_role": "USER",
+                "is_read": False,
+            })
+    except Exception:
+        unread_messages_count = 0
+
     return {
         "is_verified": bool(current_user.is_verified),
+        "moderation_status": pro.get("moderation_status") or ("approved" if current_user.is_verified else "pending"),
+        "is_hidden": bool(pro.get("is_hidden", False)),
+        "provider_type": pro.get("provider_type") or "BOTH",
         "total_appointments": total_appointments,
         "today_appointments": today_appointments,
         "upcoming_appointments": upcoming_appointments,
         "completed_appointments": completed_appointments,
         "cancelled_appointments": cancelled_appointments,
         "unique_clients_count": unique_clients_count,
+        "available_slots_count": available_slots_count,
+        "total_slots_count": len(all_slots),
+        "unread_messages_count": unread_messages_count,
         "professional_info": {
             "id": pro_id,
             "full_name": pro.get("full_name"),
             "title": pro.get("title"),
+            "provider_type": pro.get("provider_type") or "BOTH",
+            "session_duration_minutes": int(pro.get("session_duration_minutes") or 45),
             "avatar_url": pro.get("avatar_url"),
             "hourly_rate": pro.get("hourly_rate"),
+            "moderation_status": pro.get("moderation_status") or ("approved" if current_user.is_verified else "pending"),
         },
     }
 
@@ -150,16 +194,21 @@ async def get_professional_profile(
         "email": current_user.email,
         "full_name": pro.get("full_name"),
         "title": pro.get("title"),
+        "provider_type": pro.get("provider_type") or "BOTH",
         "avatar_url": pro.get("avatar_url"),
         "bio": pro.get("bio", ""),
         "specializations": pro.get("specializations", []),
         "experience_years": pro.get("experience_years", 0),
         "rating": float(pro.get("rating", 5.0)),
         "reviews_count": int(pro.get("reviews_count", 0)),
-        "hourly_rate": pro.get("hourly_rate", "500.000 đ / phiên"),
+        "hourly_rate": pro.get("hourly_rate", "300.000 đ / phiên"),
+        "session_duration_minutes": int(pro.get("session_duration_minutes") or 45),
         "consultation_formats": pro.get("consultation_formats", ["online"]),
         "credentials": pro.get("credentials", []),
         "is_verified": bool(current_user.is_verified),
+        "moderation_status": pro.get("moderation_status") or ("approved" if current_user.is_verified else "pending"),
+        "moderation_reason": pro.get("moderation_reason"),
+        "is_hidden": bool(pro.get("is_hidden", False)),
         "is_demonstration_data": bool(pro.get("is_demonstration_data", False)),
         "created_at": pro.get("created_at"),
         "updated_at": pro.get("updated_at"),
@@ -171,15 +220,21 @@ async def update_professional_profile(
     profile_in: ProfessionalProfileUpdate,
     current_user: MongoUser = Depends(require_professional),
 ):
-    """Update professional profile fields. Strictly prevents modifying is_verified, role, or credentials."""
+    """Update provider profile fields. Enforces anti-medical-claim policy and blocks modifying moderation/verification."""
     mongo_db = MongoDBManager.get_db()
     pro = await _get_or_create_pro_profile(mongo_db, current_user)
+
+    # Phase 6 guardrail: block medical / clinical cure claims in Tarot & Numerology profiles
+    validate_no_medical_claims(profile_in.title, profile_in.bio, profile_in.full_name)
+    validate_no_medical_claims_list(profile_in.specializations)
 
     update_fields = {}
     if profile_in.full_name is not None:
         update_fields["full_name"] = profile_in.full_name.strip()
     if profile_in.title is not None:
         update_fields["title"] = profile_in.title.strip()
+    if profile_in.provider_type is not None:
+        update_fields["provider_type"] = profile_in.provider_type
     if profile_in.avatar_url is not None:
         update_fields["avatar_url"] = profile_in.avatar_url
     if profile_in.bio is not None:
@@ -190,6 +245,8 @@ async def update_professional_profile(
         update_fields["experience_years"] = profile_in.experience_years
     if profile_in.hourly_rate is not None:
         update_fields["hourly_rate"] = profile_in.hourly_rate.strip()
+    if profile_in.session_duration_minutes is not None:
+        update_fields["session_duration_minutes"] = profile_in.session_duration_minutes
     if profile_in.consultation_formats is not None:
         update_fields["consultation_formats"] = profile_in.consultation_formats
 
@@ -209,7 +266,7 @@ async def update_professional_profile(
         except Exception:
             await mongo_db.users.update_one({"_id": current_user.id}, {"$set": user_updates})
 
-    return {"message": "Cập nhật hồ sơ chuyên môn thành công.", "updated_fields": list(update_fields.keys())}
+    return {"message": "Cập nhật hồ sơ dịch vụ thành công.", "updated_fields": list(update_fields.keys())}
 
 
 # ============================================================
@@ -351,6 +408,8 @@ async def list_professional_appointments(
             "professional_id": d.get("professional_id"),
             "scheduled_time": d.get("scheduled_time"),
             "format": d.get("format", "online"),
+            "service_category": d.get("service_category", "TAROT_NUMEROLOGY"),
+            "service_type": d.get("service_type", "TAROT"),
             "status": d.get("status", "pending"),
             "notes": d.get("notes"),
             "created_at": d.get("created_at"),
@@ -413,11 +472,13 @@ async def update_appointment_status(
     label = status_label_map.get(body.status, body.status)
 
     try:
+        is_legacy = apt.get("service_category") == "LEGACY_CONSULTATION"
+        session_noun = "Lịch hẹn (lịch sử cũ)" if is_legacy else "Lịch xem Tarot / Thần số học"
         await create_user_notification(
             db=mongo_db,
             user_id=client_user_id,
-            title=f"Lịch tư vấn {label}",
-            message=f"Phiên tham vấn với {pro.get('title')} {pro.get('full_name')} vào {apt.get('scheduled_time')} {label}."
+            title=f"{session_noun} {label}",
+            message=f"Phiên cùng {pro.get('full_name')} vào {apt.get('scheduled_time')} {label}."
             + (f" Lý do: {body.reason}" if body.reason else ""),
             notification_type="appointment",
             link="/appointments",

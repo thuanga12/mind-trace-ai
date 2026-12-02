@@ -7,13 +7,34 @@ import {
   AlertCircle,
   Save,
   CheckCircle2,
-  GraduationCap,
+  Sparkles,
+  Info,
 } from "lucide-react";
 import {
   professionalApi,
   ProfessionalProfile,
+  ProviderType,
   getErrorMessage,
 } from "@/lib/professionalApi";
+
+const MODERATION_BADGE: Record<string, { label: string; cls: string }> = {
+  approved: {
+    label: "Đã được Admin duyệt hiển thị",
+    cls: "bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]",
+  },
+  pending: {
+    label: "Đang chờ Quản trị viên duyệt",
+    cls: "bg-[#FFCB24]/15 border-[#FFCB24]/40 text-[#FFCB24]",
+  },
+  rejected: {
+    label: "Hồ sơ bị từ chối — cần chỉnh sửa",
+    cls: "bg-rose-500/15 border-rose-500/40 text-rose-400",
+  },
+  hidden: {
+    label: "Hồ sơ đang bị ẩn bởi Quản trị viên",
+    cls: "bg-slate-500/15 border-slate-500/40 text-slate-300",
+  },
+};
 
 export default function ProfessionalProfilePage() {
   const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
@@ -22,11 +43,13 @@ export default function ProfessionalProfilePage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Form states matching FastAPI ProfessionalProfile / ProfessionalProfileUpdate
+  // Form states matching Phase 2 Provider Profile
   const [fullName, setFullName] = useState("");
   const [title, setTitle] = useState("");
-  const [experienceYears, setExperienceYears] = useState(5);
-  const [hourlyRate, setHourlyRate] = useState("500.000 đ / phiên");
+  const [providerType, setProviderType] = useState<ProviderType>("BOTH");
+  const [experienceYears, setExperienceYears] = useState(2);
+  const [hourlyRate, setHourlyRate] = useState("300.000 đ / phiên 45 phút");
+  const [sessionDurationMinutes, setSessionDurationMinutes] = useState(45);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [bio, setBio] = useState("");
   const [specializationsStr, setSpecializationsStr] = useState("");
@@ -39,8 +62,10 @@ export default function ProfessionalProfilePage() {
         setProfile(data);
         setFullName(data.full_name || "");
         setTitle(data.title || "");
+        setProviderType((data.provider_type as ProviderType) || "BOTH");
         setExperienceYears(data.experience_years ?? 0);
-        setHourlyRate(data.hourly_rate || "500.000 đ / phiên");
+        setHourlyRate(data.hourly_rate || "300.000 đ / phiên 45 phút");
+        setSessionDurationMinutes(data.session_duration_minutes ?? 45);
         setAvatarUrl(data.avatar_url || "");
         setBio(data.bio || "");
         setSpecializationsStr(data.specializations ? data.specializations.join(", ") : "");
@@ -50,7 +75,7 @@ export default function ProfessionalProfilePage() {
             : ["online"]
         );
       } catch (err: unknown) {
-        setErrorMsg(getErrorMessage(err, "Không thể tải hồ sơ chuyên môn."));
+        setErrorMsg(getErrorMessage(err, "Không thể tải hồ sơ Reader."));
       } finally {
         setIsLoading(false);
       }
@@ -84,8 +109,10 @@ export default function ProfessionalProfilePage() {
       await professionalApi.updateProfile({
         full_name: fullName,
         title,
+        provider_type: providerType,
         experience_years: Number(experienceYears),
         hourly_rate: hourlyRate,
+        session_duration_minutes: Number(sessionDurationMinutes),
         avatar_url: avatarUrl,
         bio,
         specializations,
@@ -93,7 +120,7 @@ export default function ProfessionalProfilePage() {
       });
       const refreshed = await professionalApi.getProfile();
       setProfile(refreshed);
-      setSuccessMsg("Cập nhật thông tin chuyên gia thành công!");
+      setSuccessMsg("Cập nhật hồ sơ dịch vụ Tarot & Thần số học thành công!");
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (err: unknown) {
       setErrorMsg(getErrorMessage(err, "Cập nhật hồ sơ thất bại."));
@@ -105,35 +132,38 @@ export default function ProfessionalProfilePage() {
   if (isLoading) {
     return (
       <div className="py-16 text-center text-xs text-[#A6A0BF]">
-        Đang tải thông tin hồ sơ chuyên môn...
+        Đang tải thông tin hồ sơ Reader...
       </div>
     );
   }
+
+  const modStatus = profile?.moderation_status || (profile?.is_verified ? "approved" : "pending");
+  const modMeta = MODERATION_BADGE[modStatus] || MODERATION_BADGE.pending;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-[#F7F5FF]">Hồ Sơ Chuyên Môn & Xác Minh</h1>
-          <p className="text-xs text-[#A6A0BF] mt-1">
-            Quản lý thông tin hồ sơ hiển thị tới khách hàng tìm kiếm chuyên gia tư vấn
+          <h1 className="text-2xl font-black text-[var(--text-primary)]">
+            Hồ Sơ Người Cung Cấp Dịch Vụ (Tarot & Thần số học)
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
+            Quản lý thông tin công khai, loại dịch vụ, giá phiên và thời lượng hiển thị tới khách đặt lịch
           </p>
         </div>
 
-        {/* Verification Status Badge */}
-        {profile?.is_verified ? (
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 text-[#10B981] text-xs font-bold shadow-glow">
-            <ShieldCheck className="w-4 h-4" />
-            <span>Đã Được Admin Duyệt Xác Minh</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#FFCB24]/15 border border-[#FFCB24]/40 text-[#FFCB24] text-xs font-bold animate-pulse">
-            <AlertCircle className="w-4 h-4" />
-            <span>Đang Chờ Quản Trị Viên Phê Duyệt</span>
-          </div>
-        )}
+        <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold ${modMeta.cls}`}>
+          {modStatus === "approved" ? <ShieldCheck className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+          <span>{modMeta.label}</span>
+        </div>
       </div>
+
+      {profile?.moderation_reason && modStatus !== "approved" && (
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+          <strong>Ghi chú kiểm duyệt từ Admin:</strong> {profile.moderation_reason}
+        </div>
+      )}
 
       {successMsg && (
         <div className="p-4 rounded-xl bg-[#10B981]/15 border border-[#10B981]/30 text-[#10B981] text-xs flex items-center gap-2">
@@ -149,45 +179,74 @@ export default function ProfessionalProfilePage() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Main Details Card */}
         <div className="astra-card p-6 space-y-5">
-          <h2 className="text-sm font-bold text-[#F7F5FF] flex items-center gap-2 border-b border-[#302848] pb-3">
+          <h2 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--border)] pb-3">
             <UserCheck className="w-4 h-4 text-[#49C8DC]" />
             <span>Thông tin hiển thị công khai</span>
           </h2>
 
+          {/* Provider Type Selector (Phase 2) */}
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-2">
+              Loại dịch vụ cung cấp *
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {(
+                [
+                  { id: "TAROT_READER", label: "Tarot Reader", desc: "Trải bài Tarot chiêm nghiệm" },
+                  { id: "NUMEROLOGY_READER", label: "Numerology Reader", desc: "Giải mã Thần số học" },
+                  { id: "BOTH", label: "Cả hai (Tarot & Thần số)", desc: "Cung cấp cả 2 dịch vụ" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setProviderType(opt.id)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    providerType === opt.id
+                      ? "bg-[#6457E8]/20 border-[#6457E8] text-[var(--text-primary)]"
+                      : "bg-[var(--surface-secondary)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[#6457E8]/50"
+                  }`}
+                >
+                  <p className="text-xs font-bold">{opt.label}</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">{opt.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-                Họ và tên hiển thị *
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Tên hiển thị *
               </label>
               <input
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-                placeholder="VD: ThS. Lê Thanh Hà"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+                placeholder="VD: Minh Anh Tarot"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-                Học vị & Tiêu đề chuyên môn *
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Tiêu đề dịch vụ *
               </label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-                placeholder="VD: Thạc sĩ Tâm lý học Lâm sàng"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+                placeholder="VD: Tarot Reader • Trải bài chiêm nghiệm & định hướng"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-                Số năm kinh nghiệm
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Kinh nghiệm tự khai báo (số năm)
               </label>
               <input
                 type="number"
@@ -195,58 +254,73 @@ export default function ProfessionalProfilePage() {
                 max="70"
                 value={experienceYears}
                 onChange={(e) => setExperienceYears(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-                Chi phí tư vấn dự kiến
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Thời lượng mỗi phiên (phút)
+              </label>
+              <input
+                type="number"
+                min="15"
+                max="180"
+                step="5"
+                value={sessionDurationMinutes}
+                onChange={(e) => setSessionDurationMinutes(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Giá mỗi phiên *
               </label>
               <input
                 type="text"
                 value={hourlyRate}
                 onChange={(e) => setHourlyRate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-                placeholder="VD: 500.000 đ / phiên 50 phút"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+                placeholder="VD: 300.000 đ / phiên 45 phút"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                URL Ảnh đại diện
+              </label>
+              <input
+                type="text"
+                value={avatarUrl}
+                onChange={(e) => setAvatarUrl(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+                placeholder="https://..."
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-              URL Ảnh đại diện
-            </label>
-            <input
-              type="text"
-              value={avatarUrl}
-              onChange={(e) => setAvatarUrl(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-              placeholder="https://..."
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-              Lĩnh vực chuyên môn (cách nhau bằng dấu phẩy)
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Chuyên môn tự khai báo (cách nhau bằng dấu phẩy)
             </label>
             <input
               type="text"
               value={specializationsStr}
               onChange={(e) => setSpecializationsStr(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-              placeholder="VD: Trầm cảm, Rối loạn lo âu, Căng thẳng công việc, Mối quan hệ"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+              placeholder="VD: Trải bài công việc, Tarot tình cảm, Thần số học năm cá nhân, Biểu đồ ngày sinh"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#A6A0BF] mb-2">
-              Hình thức tư vấn hỗ trợ
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-2">
+              Hình thức kết nối hỗ trợ
             </label>
             <div className="flex items-center gap-3 flex-wrap">
               {[
-                { key: "online", label: "💻 Tư vấn Trực tuyến (Online)" },
-                { key: "in_person", label: "🏢 Trực tiếp tại phòng khám" },
+                { key: "online", label: "💻 Trực tuyến (Video / Voice / Chat)" },
+                { key: "chat", label: "💬 Đọc bài qua Tin nhắn 1-1" },
               ].map((item) => {
                 const isSelected = consultationFormats.includes(item.key);
                 return (
@@ -256,8 +330,8 @@ export default function ProfessionalProfilePage() {
                     onClick={() => handleToggleConsultationFormat(item.key)}
                     className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border ${
                       isSelected
-                        ? "bg-[#6457E8]/20 border-[#6457E8] text-[#F7F5FF]"
-                        : "bg-[#171329] border-[#302848] text-[#716A8E] hover:text-[#A6A0BF]"
+                        ? "bg-[#6457E8]/20 border-[#6457E8] text-[var(--text-primary)]"
+                        : "bg-[var(--surface-secondary)] border-[var(--border)] text-[var(--text-secondary)]"
                     }`}
                   >
                     {item.label}
@@ -268,58 +342,38 @@ export default function ProfessionalProfilePage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#A6A0BF] mb-1.5">
-              Giới thiệu bản thân & Phương pháp trị liệu (Bio)
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Giới thiệu bản thân & Phong cách đọc bài (Bio)
             </label>
             <textarea
               rows={4}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#171329] border border-[#302848] text-[#F7F5FF] text-xs focus:outline-none focus:border-[#49C8DC]"
-              placeholder="Chia sẻ kinh nghiệm làm việc, phương pháp tham vấn trị liệu (CBT, Tâm động học, Chánh niệm...)..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#49C8DC]"
+              placeholder="Giới thiệu phong cách trải bài Tarot hoặc giải mã Thần số học của bạn theo hướng chiêm nghiệm, tích cực..."
             />
           </div>
         </div>
 
-        {/* Verification Credentials Card (Admin-Supervised) */}
-        <div className="astra-card p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#302848] pb-3">
-            <h2 className="text-sm font-bold text-[#F7F5FF] flex items-center gap-2">
-              <GraduationCap className="w-4 h-4 text-[#FFCB24]" />
-              <span>Bằng cấp & Giấy phép hành nghề (Do Quản trị viên duyệt)</span>
-            </h2>
-            <span className="text-[10px] text-[#A6A0BF] px-2 py-0.5 rounded bg-[#171329] border border-[#302848]">
-              Bảo mật pháp lý
-            </span>
+        {/* Service Policy & Moderation Card (NO medical degrees) */}
+        <div className="astra-card p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+            <Sparkles className="w-4 h-4 text-[#FFCB24]" />
+            <span>Quy chuẩn dịch vụ & Trạng thái kiểm duyệt</span>
           </div>
-
-          <div className="p-3.5 rounded-xl bg-[#171329] border border-[#302848] text-xs space-y-2">
-            <p className="text-[#A6A0BF]">
-              Theo quy định an toàn y tế và đạo đức nghề nghiệp, thông tin văn bằng và giấy phép hành nghề phải được Admin đối chiếu hồ sơ thực tế trước khi phê duyệt:
+          <div className="p-3.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-xs text-[var(--text-secondary)] space-y-2 leading-relaxed">
+            <p className="flex items-start gap-2">
+              <Info className="w-4 h-4 text-[#49C8DC] shrink-0 mt-0.5" />
+              <span>
+                Tarot và Thần số học trên Mind Trace AI là dịch vụ chiêm nghiệm & giải trí. Hồ sơ <strong>không sử dụng bằng cấp y khoa</strong> và <strong>không được quảng cáo chữa trầm cảm, rối loạn lo âu hoặc thay thế điều trị y tế</strong>.
+              </span>
             </p>
-            <ul className="list-disc list-inside text-[11px] text-[#716A8E] space-y-1">
-              <li>
-                Văn bằng & chứng chỉ đã duyệt:{" "}
-                <span className="text-[#F7F5FF]">
-                  {profile?.credentials && profile.credentials.length > 0
-                    ? profile.credentials.join(", ")
-                    : "Chưa có văn bằng"}
-                </span>
-              </li>
-              <li>
-                Trạng thái phê duyệt:{" "}
-                <span className="text-[#FFCB24] font-semibold">
-                  {profile?.is_verified ? "ĐÃ DUYỆT" : "CHỜ DUYỆT"}
-                </span>
-              </li>
-            </ul>
-            <p className="text-[11px] text-[#49C8DC] pt-1">
-              * Để gửi bổ sung hồ sơ chứng chỉ hành nghề hoặc yêu cầu Admin xem xét, vui lòng liên hệ trực tiếp ban quản trị qua email support@mindtrace.ai.
+            <p>
+              Trạng thái hiện tại: <strong className="text-[var(--text-primary)]">{modMeta.label}</strong> (do Quản trị viên kiểm duyệt).
             </p>
           </div>
         </div>
 
-        {/* Submit Button */}
         <div className="flex justify-end">
           <button
             type="submit"

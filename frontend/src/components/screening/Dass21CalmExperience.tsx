@@ -757,10 +757,10 @@ export function Dass21CalmExperience({
             </p>
             <div className="flex flex-wrap gap-2.5">
               <Link
-                href="/experts"
+                href="/support-centers"
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[14px] font-semibold transition-colors ${t.btnPrimary}`}
               >
-                <span>Kết nối chuyên gia</span>
+                <span>Tìm cơ sở hỗ trợ tâm lý</span>
               </Link>
             </div>
           </div>

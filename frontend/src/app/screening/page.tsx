@@ -714,10 +714,10 @@ export default function ScreeningPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <Link
-                href="/experts"
+                href="/support-centers"
                 className="px-4 py-2 rounded-xl bg-[#211B38] border border-[#6457E8]/50 text-xs font-semibold text-[#F7F5FF] hover:border-[#6457E8]"
               >
-                Xem danh mục tham vấn chuyên gia
+                Tìm cơ sở hỗ trợ tâm lý chính thống
               </Link>
               <button
                 type="button"

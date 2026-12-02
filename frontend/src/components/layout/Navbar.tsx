@@ -150,11 +150,13 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
       case "/messages":
         return "Tin nhắn & Bạn bè";
       case "/experts":
-        return "Danh bạ chuyên gia tư vấn";
+        return "Đặt lịch Tarot & Thần số học";
+      case "/support-centers":
+        return "Tìm cơ sở hỗ trợ tâm lý";
       case "/appointments":
-        return "Lịch tư vấn cá nhân";
+        return "Lịch hẹn Tarot & Thần số học";
       case "/chat":
-        return "Trò chuyện cùng Chuyên gia";
+        return "Trò chuyện cùng Reader";
       case "/tarot":
         return "Tarot chiêm nghiệm nội tâm";
       case "/numerology":

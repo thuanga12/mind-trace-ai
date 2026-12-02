@@ -298,22 +298,22 @@ def require_professional(current_user: MongoUser = Depends(get_current_user)) ->
     if current_user.role != "PROFESSIONAL":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Người cung cấp dịch vụ Tarot & Thần số học (PROFESSIONAL).",
         )
     return current_user
 
 
 def require_verified_professional(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
-    """Guarantees caller is an active, verified PROFESSIONAL approved by Admin."""
+    """Guarantees caller is an active, approved PROFESSIONAL provider."""
     if current_user.role != "PROFESSIONAL":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Người cung cấp dịch vụ Tarot & Thần số học (PROFESSIONAL).",
         )
     if not current_user.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Hồ sơ chuyên môn của bạn đang chờ Quản trị viên (Admin) xét duyệt và cấp phép hành nghề. Vui lòng liên hệ ban quản trị để được phê duyệt kích hoạt.",
+            detail="Hồ sơ dịch vụ Tarot & Thần số học của bạn đang chờ Quản trị viên (Admin) kiểm duyệt. Bạn có thể cập nhật hồ sơ trong khi chờ duyệt.",
         )
     return current_user
 

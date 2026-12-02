@@ -120,13 +120,37 @@ export interface AdminProfessional {
   user_id?: string | null;
   full_name: string;
   title?: string | null;
+  provider_type?: "TAROT_READER" | "NUMEROLOGY_READER" | "BOTH";
   specialty?: string | null;
+  specializations?: string[];
+  bio?: string;
   hospital?: string | null;
   consultation_fee?: string | number | null;
+  hourly_rate?: string | null;
+  session_duration_minutes?: number;
   experience_years?: number | null;
   rating?: number | null;
   is_verified: boolean;
+  moderation_status?: "pending" | "approved" | "rejected" | "hidden";
+  moderation_reason?: string | null;
+  is_hidden?: boolean;
   is_demonstration_data?: boolean;
+}
+
+export interface AdminProviderReport {
+  id: string;
+  provider_id: string;
+  provider_name: string;
+  provider_type: string;
+  provider_moderation_status: string;
+  reporter_user_id?: string | null;
+  reason_code: string;
+  description: string;
+  status: "pending" | "reviewed" | "action_taken" | "dismissed";
+  admin_note?: string | null;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
+  created_at?: string | null;
 }
 
 export interface AdminAIConversationMeta {
@@ -288,7 +312,7 @@ export const adminApi = {
   async verifyProfessional(
     proId: string,
     isVerified: boolean,
-    reason = "Admin xét duyệt hồ sơ chuyên môn"
+    reason = "Admin xét duyệt hồ sơ người cung cấp dịch vụ"
   ): Promise<{ message: string; is_verified: boolean }> {
     const sp = new URLSearchParams({
       is_verified: String(isVerified),
@@ -299,7 +323,60 @@ export const adminApi = {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Không thể cập nhật trạng thái xác minh chuyên gia.");
+      throw new Error(err.detail || "Không thể cập nhật trạng thái duyệt hồ sơ.");
+    }
+    return res.json();
+  },
+
+  async moderateProfessional(
+    proId: string,
+    payload: {
+      moderation_status: "pending" | "approved" | "rejected" | "hidden";
+      reason?: string;
+      provider_type?: "TAROT_READER" | "NUMEROLOGY_READER" | "BOTH";
+    }
+  ): Promise<{
+    message: string;
+    id: string;
+    moderation_status: string;
+    is_verified: boolean;
+    is_hidden: boolean;
+    provider_type: string;
+  }> {
+    const res = await fetchWithAuth(`/api/v1/admin/professionals/${encodeURIComponent(proId)}/moderation`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Không thể cập nhật trạng thái kiểm duyệt hồ sơ.");
+    }
+    return res.json();
+  },
+
+  async getProviderReports(status?: string): Promise<{ items: AdminProviderReport[]; total: number }> {
+    const sp = new URLSearchParams();
+    if (status && status !== "all") sp.set("status", status);
+    const res = await fetchWithAuth(`/api/v1/admin/provider-reports?${sp.toString()}`);
+    if (!res.ok) throw new Error("Không thể tải danh sách báo cáo vi phạm.");
+    return res.json();
+  },
+
+  async resolveProviderReport(
+    reportId: string,
+    payload: {
+      status: "reviewed" | "action_taken" | "dismissed";
+      admin_note?: string;
+      hide_provider?: boolean;
+    }
+  ): Promise<{ message: string; report_id: string; status: string; provider_hidden: boolean }> {
+    const res = await fetchWithAuth(`/api/v1/admin/provider-reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Không thể xử lý báo cáo vi phạm.");
     }
     return res.json();
   },

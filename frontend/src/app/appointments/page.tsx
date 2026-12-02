@@ -47,13 +47,15 @@ export default function AppointmentsPage() {
           const mapped: Appointment[] = data.map((a: any) => ({
             id: String(a.id),
             professionalId: String(a.professional_id || ""),
-            professionalName: a.professional_name || "Chuyên gia",
-            professionalTitle: a.professional_title || "Chuyên gia Tâm lý",
+            professionalName: a.professional_name || "Reader",
+            professionalTitle: a.professional_title || "Reader Tarot & Thần số học",
             scheduledTime: a.scheduled_time || "",
             format: a.format || "online_video",
+            serviceCategory: a.service_category || "TAROT_NUMEROLOGY",
+            serviceType: a.service_type || "TAROT",
             status: a.status || "confirmed",
             notes: a.notes,
-            isDemonstrationData: Boolean(a.is_demonstration_data ?? true),
+            isDemonstrationData: Boolean(a.is_demonstration_data ?? false),
             createdAt: a.created_at || new Date().toISOString(),
           }));
           setAppointments(mapped);
@@ -110,11 +112,11 @@ export default function AppointmentsPage() {
         <div>
           <div className="flex items-center gap-2 text-[#FFCB24] text-xs font-semibold mb-1">
             <Calendar className="w-4 h-4" />
-            <span>LỊCH TRÌNH THAM VẤN CỦA TÔI</span>
+            <span>LỊCH HẸN TAROT & THẦN SỐ HỌC</span>
           </div>
-          <h1 className="text-2xl font-extrabold text-[#F7F5FF]">Lịch Tư Vấn Cá Nhân</h1>
+          <h1 className="text-2xl font-extrabold text-[#F7F5FF]">Lịch Hẹn Của Tôi</h1>
           <p className="text-xs text-[#A6A0BF] mt-1">
-            Theo dõi các phiên gặp chuyên gia, kiểm tra phòng họp và quản lý lịch hẹn bảo mật.
+            Theo dõi các phiên xem Tarot & Thần số học sắp tới, kết nối trò chuyện cùng Reader và quản lý lịch hẹn.
           </p>
         </div>
 
@@ -131,7 +133,7 @@ export default function AppointmentsPage() {
             href="/experts"
             className="gradient-btn-gold px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2"
           >
-            <span>Đặt lịch tư vấn mới</span>
+            <span>Đặt lịch Tarot & Thần số học</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -176,16 +178,16 @@ export default function AppointmentsPage() {
           <div className="w-12 h-12 rounded-full bg-[#211B38] border border-[#FFCB24]/40 flex items-center justify-center text-[#FFCB24] mx-auto">
             <Calendar className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-bold text-[#F7F5FF]">Bạn chưa có lịch tư vấn nào</h3>
+          <h3 className="text-sm font-bold text-[#F7F5FF]">Bạn chưa có lịch hẹn nào</h3>
           <p className="text-xs text-[#A6A0BF] max-w-md mx-auto">
-            Khi cảm thấy cần người lắng nghe và chia sẻ chuyên sâu, hãy chọn một khung giờ phù hợp cùng chuyên gia tâm lý.
+            Khám phá danh bạ Tarot Reader và Numerology Reader đã được kiểm duyệt để đặt phiên chiêm nghiệm phù hợp với bạn.
           </p>
           <div className="pt-2">
             <Link
               href="/experts"
               className="gradient-btn-gold px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
             >
-              <span>Xem danh sách chuyên gia</span>
+              <span>Xem danh sách Reader</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -197,11 +199,24 @@ export default function AppointmentsPage() {
             <div key={apt.id} className="astra-card p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#302848]">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-bold text-[#F7F5FF]">{apt.professionalName}</h3>
+                    {apt.serviceCategory === "LEGACY_CONSULTATION" ? (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-500/20 text-slate-300 border border-slate-500/40">
+                        Lịch sử tư vấn cũ
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#6457E8]/20 text-[#A79BFF] border border-[#6457E8]/40">
+                        {apt.serviceType === "NUMEROLOGY"
+                          ? "Thần số học"
+                          : apt.serviceType === "BOTH"
+                          ? "Tarot & Thần số học"
+                          : "Tarot"}
+                      </span>
+                    )}
                     {apt.isDemonstrationData && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#FFCB24]/15 text-[#FFCB24] border border-[#FFCB24]/30">
-                        Lịch hẹn demo
+                        Lịch hẹn mẫu
                       </span>
                     )}
                   </div>
