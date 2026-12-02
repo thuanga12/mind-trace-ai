@@ -32,11 +32,25 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def build_async_database_url(url: str) -> str:
     if url.startswith("sqlite:///"):
         return url.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
-    if url.startswith("postgresql+psycopg2://"):
-        return url.replace("postgresql+psycopg2://", "postgresql+asyncpg://", 1)
-    if url.startswith("postgresql://"):
-        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    return url
+    async_url = url
+    if async_url.startswith("postgresql+psycopg2://"):
+        async_url = async_url.replace("postgresql+psycopg2://", "postgresql+asyncpg://", 1)
+    elif async_url.startswith("postgresql://"):
+        async_url = async_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    if async_url.startswith("postgresql+asyncpg://") and "?" in async_url:
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        parts = urlsplit(async_url)
+        params = []
+        for k, v in parse_qsl(parts.query, keep_blank_values=True):
+            if k == "channel_binding":
+                continue
+            if k == "sslmode":
+                params.append(("ssl", "require" if v in {"require", "verify-ca", "verify-full"} else v))
+            else:
+                params.append((k, v))
+        async_url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+    return async_url
 
 
 ASYNC_DATABASE_URL = build_async_database_url(settings.DATABASE_URL)
