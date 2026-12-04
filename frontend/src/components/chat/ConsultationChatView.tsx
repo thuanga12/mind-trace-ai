@@ -163,10 +163,21 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
     }
     void fetchMessages(selectedConvId, false);
 
-    const timer = setInterval(() => {
-      void fetchMessages(selectedConvId, true);
-      void fetchRooms(true);
-    }, 4000);
+    let inFlight = false;
+    const timer = setInterval(async () => {
+      if (inFlight || (typeof document !== "undefined" && document.visibilityState !== "visible")) {
+        return;
+      }
+      inFlight = true;
+      try {
+        await Promise.all([
+          fetchMessages(selectedConvId, true),
+          fetchRooms(true),
+        ]);
+      } finally {
+        inFlight = false;
+      }
+    }, 6000);
 
     return () => clearInterval(timer);
   }, [selectedConvId, fetchMessages, fetchRooms]);

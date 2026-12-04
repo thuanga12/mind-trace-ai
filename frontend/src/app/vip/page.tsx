@@ -315,7 +315,17 @@ export default function VipPage() {
             )}
 
             {/* Create Order / Pending Order Action */}
-            {!pendingOrder ? (
+            {!vipStatus?.payment_simulation_enabled ? (
+              <div className="p-4 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2 text-center">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFCB24]/15 border border-[#FFCB24]/30 text-[#B48200] dark:text-[#FFCB24] text-[11px] font-bold">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Thanh toán VIP đang tạm ngưng (MVP)</span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Tính năng thanh toán ngân hàng & nâng cấp VIP đang tạm khóa trong giai đoạn thử nghiệm người dùng thật. Hệ thống không tự kích hoạt VIP khi chưa có cổng thanh toán chính thức.
+                </p>
+              </div>
+            ) : !pendingOrder ? (
               <button
                 onClick={handleCreateOrder}
                 disabled={isCreatingOrder || !vipStatus?.payment_simulation_enabled}

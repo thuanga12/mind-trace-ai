@@ -84,8 +84,10 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
   };
 
   useEffect(() => {
-    fetchNotifications();
-  }, [user]);
+    if (!user?.id) return;
+    void fetchNotifications();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Click outside to close dropdown
   useEffect(() => {

@@ -734,6 +734,11 @@ class PGAsyncCursor:
 # Table-Backed Collection Adapter
 # ============================================================
 
+# Strictly limit shared in-memory caching to PUBLIC non-sensitive directory data only.
+# NEVER cache private user health data, journals, AI chat, screenings, notifications, or messages.
+PUBLIC_CACHEABLE_COLLECTIONS = {"professionals"}
+
+
 class PGCollectionAdapter:
     def __init__(self, name: str, session_factory: sessionmaker):
         self.name = name
@@ -742,9 +747,10 @@ class PGCollectionAdapter:
         self._has_extras: Optional[bool] = None
         self._cache_docs: Optional[List[Dict[str, Any]]] = None
         self._cache_ts: float = 0.0
-        # Short read cache only for remote PostgreSQL (instant invalidation on every write); 0s for local SQLite
+        # Short read cache ONLY for public non-sensitive collections on remote PostgreSQL
         bind_url = str(getattr(getattr(session_factory, "kw", {}).get("bind"), "url", ""))
-        self._cache_ttl: float = 5.0 if bind_url.startswith("postgres") else 0.0
+        is_remote_pg = bind_url.startswith("postgres")
+        self._cache_ttl: float = 10.0 if (is_remote_pg and name in PUBLIC_CACHEABLE_COLLECTIONS) else 0.0
 
     def _invalidate_cache(self) -> None:
         self._cache_docs = None
@@ -877,12 +883,66 @@ class PGCollectionAdapter:
 
         return doc_id, col_values, extra
 
-    def _load_all_docs(self, db: Session, *, bypass_cache: bool = False) -> List[Dict[str, Any]]:
+    def _build_sql_filters(self, query: Optional[Dict[str, Any]]) -> list[Any]:
+        """Push simple top-level equality/IN filters on mapped columns down to PostgreSQL WHERE."""
+        if not query or self._spec.model is None:
+            return []
+        clauses: list[Any] = []
+        for k, v in query.items():
+            if str(k).startswith("$") or "." in str(k):
+                continue
+            col_name = self._spec.field_map.get(k)
+            if not col_name or k in self._spec.encrypted_fields:
+                continue
+            col = getattr(self._spec.model, col_name, None)
+            if col is None:
+                continue
+            if isinstance(v, dict):
+                if set(v.keys()) == {"$in"} and isinstance(v["$in"], (list, tuple, set)):
+                    vals = [str(x) if col_name == "id" else x for x in v["$in"]]
+                    clauses.append(col.in_(vals))
+            else:
+                val = str(v) if col_name == "id" and v is not None else v
+                clauses.append(col == val)
+        return clauses
+
+    def _load_all_docs(
+        self,
+        db: Session,
+        *,
+        bypass_cache: bool = False,
+        query: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
         now_mono = time.monotonic()
-        if not bypass_cache and self._cache_docs is not None and (now_mono - self._cache_ts) < self._cache_ttl:
+        use_cache = (
+            not bypass_cache
+            and self._cache_ttl > 0
+            and self._cache_docs is not None
+            and (now_mono - self._cache_ts) < self._cache_ttl
+        )
+        if use_cache:
             return copy.deepcopy(self._cache_docs)
 
-        extras_map: Dict[str, Dict[str, Any]] = {}
+        # Fast-path SQL pushdown for non-cached collections (prevents full table scans on user tables)
+        sql_clauses = [] if self._cache_ttl > 0 else self._build_sql_filters(query)
+        if self._spec.model is not None and sql_clauses:
+            stmt = select(self._spec.model).where(*sql_clauses)
+            rows = db.execute(stmt).scalars().all()
+            if not rows:
+                return []
+            extras_map: Dict[str, Dict[str, Any]] = {}
+            if self._has_extras is not False:
+                row_ids = [str(r.id) for r in rows]
+                extras_rows = db.execute(
+                    select(PGCollectionExtra).where(
+                        PGCollectionExtra.collection_name == self.name,
+                        PGCollectionExtra.doc_id.in_(row_ids),
+                    )
+                ).scalars().all()
+                extras_map = {e.doc_id: (e.extra_json or {}) for e in extras_rows}
+            return [self._row_to_doc(r, extras_map.get(str(r.id))) for r in rows]
+
+        extras_map = {}
         if self._spec.model is None or self._has_extras is not False:
             extras_rows = db.execute(
                 select(PGCollectionExtra).where(PGCollectionExtra.collection_name == self.name)
@@ -897,14 +957,16 @@ class PGCollectionAdapter:
                 d = copy.deepcopy(extra_json)
                 d.setdefault("_id", doc_id)
                 docs.append(d)
-            self._cache_docs = copy.deepcopy(docs)
-            self._cache_ts = now_mono
+            if self._cache_ttl > 0:
+                self._cache_docs = copy.deepcopy(docs)
+                self._cache_ts = now_mono
             return docs
 
         rows = db.execute(select(self._spec.model)).scalars().all()
         docs = [self._row_to_doc(r, extras_map.get(str(r.id))) for r in rows]
-        self._cache_docs = copy.deepcopy(docs)
-        self._cache_ts = now_mono
+        if self._cache_ttl > 0:
+            self._cache_docs = copy.deepcopy(docs)
+            self._cache_ts = now_mono
         return docs
 
     def _save_doc(self, db: Session, doc: Dict[str, Any], *, is_new: bool) -> str:
@@ -958,7 +1020,7 @@ class PGCollectionAdapter:
     def find(self, query: Optional[Dict[str, Any]] = None, projection: Optional[Dict[str, Any]] = None) -> PGAsyncCursor:
         def _load() -> List[Dict[str, Any]]:
             with self._session_factory() as db:
-                docs = self._load_all_docs(db)
+                docs = self._load_all_docs(db, query=query)
             matched = [d for d in docs if _matches_filter(d, query)]
             if projection:
                 include_keys = {k for k, v in projection.items() if v}
@@ -990,7 +1052,7 @@ class PGCollectionAdapter:
     async def count_documents(self, query: Optional[Dict[str, Any]] = None) -> int:
         def _run() -> int:
             with self._session_factory() as db:
-                docs = self._load_all_docs(db)
+                docs = self._load_all_docs(db, query=query)
             return sum(1 for d in docs if _matches_filter(d, query))
 
         return await asyncio.to_thread(_run)

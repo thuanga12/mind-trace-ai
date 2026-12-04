@@ -145,7 +145,10 @@ class AIService:
         try:
             client = genai.Client(
                 api_key=api_key,
-                http_options=genai_types.HttpOptions(api_version="v1beta"),
+                http_options=genai_types.HttpOptions(
+                    api_version="v1beta",
+                    timeout=int(min(float(settings.GEMINI_TIMEOUT_SECONDS), 20.0) * 1000),
+                ),
             )
             effective_system_instruction = COMPANION_SYSTEM_INSTRUCTION
             if wellness_context and wellness_context.strip():
@@ -383,7 +386,10 @@ class AIService:
 
             client = genai.Client(
                 api_key=api_key,
-                http_options=genai_types.HttpOptions(api_version="v1beta"),
+                http_options=genai_types.HttpOptions(
+                    api_version="v1beta",
+                    timeout=int(min(float(settings.GEMINI_TIMEOUT_SECONDS), 20.0) * 1000),
+                ),
             )
             resp = None
             for idx, m_name in enumerate(candidate_models):

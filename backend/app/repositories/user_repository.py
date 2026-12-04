@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.encryption import compute_blind_index
 from app.models.pg.base import generate_uuid
@@ -24,7 +24,7 @@ class PGUserRepository:
     def get_by_id(db: Session, user_id: str) -> Optional[PGUser]:
         stmt = (
             select(PGUser)
-            .options(selectinload(PGUser.profile))
+            .options(joinedload(PGUser.profile))
             .where(or_(PGUser.id == user_id, PGUser.legacy_mongo_id == user_id))
         )
         return db.execute(stmt).scalar_one_or_none()
@@ -35,7 +35,7 @@ class PGUserRepository:
         blind = compute_blind_index(normalized)
         stmt = (
             select(PGUser)
-            .options(selectinload(PGUser.profile))
+            .options(joinedload(PGUser.profile))
             .where(or_(PGUser.email == normalized, PGUser.email_blind_index == blind))
         )
         return db.execute(stmt).scalar_one_or_none()

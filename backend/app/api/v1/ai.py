@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
 from bson import ObjectId, errors as bson_errors
@@ -85,7 +86,7 @@ async def analyze_emotion(
     current_user: Optional[MongoUser] = Depends(get_current_user_optional),
 ):
     try:
-        result = AIService.analyze_emotion(req.text)
+        result = await asyncio.to_thread(AIService.analyze_emotion, req.text)
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
     except Exception:

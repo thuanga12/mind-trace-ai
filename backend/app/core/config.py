@@ -65,14 +65,20 @@ class Settings(BaseSettings):
     CRISIS_HOTLINE_PHONE: str = "1900 599 930"
     EMERGENCY_AMBULANCE_PHONE: str = "115"
 
-    # VIP & Payment Configuration
+    # VIP & Payment Configuration (disabled by default for MVP until real bank/gateway integration)
+    PAYMENTS_ENABLED: bool = False
     VIP_PLAN_NAME: str = "Mind Trace VIP"
     VIP_PLAN_PRICE: int = 99000
     VIP_PLAN_CURRENCY: str = "VND"
     VIP_PLAN_DURATION_DAYS: int = 30
     VIP_IS_DEMO_PRICE: bool = True
     PAYMENT_PROVIDER: str = "simulation"  # "simulation" | "vnpay" | "momo" | "stripe"
-    PAYMENT_SIMULATION_ENABLED: bool = True  # Chỉ bật trong môi trường phát triển/demo
+    PAYMENT_SIMULATION_ENABLED: bool = False
+
+    # Production Runtime Tuning
+    SKIP_STARTUP_DDL: bool = False
+    RATE_LIMIT_PER_MINUTE: int = 180
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 25
 
     # Cloudinary Image Storage (Backend-only secrets, NEVER expose to frontend)
     CLOUDINARY_CLOUD_NAME: str = ""
