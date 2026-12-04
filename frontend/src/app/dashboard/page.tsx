@@ -1,11 +1,30 @@
+"use client";
+
+import dynamic from "next/dynamic";
 import { WelcomeBanner } from "@/components/dashboard/WelcomeBanner";
 import { EmotionalCheckinCard } from "@/components/dashboard/EmotionalCheckinCard";
 import { AIAnalysisCard } from "@/components/dashboard/AIAnalysisCard";
-import { EmotionalTrendCharts } from "@/components/dashboard/EmotionalTrendCharts";
 import { ScreeningCard } from "@/components/dashboard/ScreeningCard";
 import { CommunityHighlightCard } from "@/components/dashboard/CommunityHighlightCard";
 import { ExpertConsultationCard } from "@/components/dashboard/ExpertConsultationCard";
 import { SelfExplorationCard } from "@/components/dashboard/SelfExplorationCard";
+
+// Lazy-load Recharts analytics bundle so /dashboard paints immediately
+const EmotionalTrendCharts = dynamic(
+  () => import("@/components/dashboard/EmotionalTrendCharts").then((m) => m.EmotionalTrendCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="astra-card p-6 space-y-4 animate-pulse">
+        <div className="h-5 w-52 rounded-lg bg-[var(--surface-muted)]" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="h-56 rounded-xl bg-[var(--surface-muted)]" />
+          <div className="h-56 rounded-xl bg-[var(--surface-muted)]" />
+        </div>
+      </div>
+    ),
+  }
+);
 
 export default function DashboardPage() {
   return (

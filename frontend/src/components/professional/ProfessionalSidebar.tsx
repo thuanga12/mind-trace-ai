@@ -43,37 +43,38 @@ export function ProfessionalSidebar({ onCloseMobile }: ProfessionalSidebarProps)
       badge: null,
     },
     {
-      title: "Hồ sơ chuyên môn",
+      title: "Hồ sơ Reader",
       href: "/professional/profile",
       icon: UserCheck,
       badge: stats?.is_verified ? "ĐÃ DUYỆT" : "CHỜ DUYỆT",
       badgeColor: stats?.is_verified ? "bg-[#10B981]/20 text-[#10B981]" : "bg-[#FFCB24]/20 text-[#FFCB24]",
     },
     {
-      title: "Lịch làm việc",
+      title: "Khung giờ làm việc",
       href: "/professional/schedule",
       icon: Clock,
-      badge: null,
+      badge: typeof stats?.available_slots_count === "number" ? `${stats.available_slots_count}` : null,
+      badgeColor: "bg-[#211B38] text-[#49C8DC]",
     },
     {
-      title: "Quản lý lịch hẹn",
+      title: "Lịch xem của tôi",
       href: "/professional/appointments",
       icon: Calendar,
       badge: (stats?.upcoming_appointments && stats.upcoming_appointments > 0) ? `${stats.upcoming_appointments}` : null,
       badgeColor: "bg-[#6457E8] text-white",
     },
     {
-      title: "Khách hàng & Phiên",
+      title: "Khách đặt lịch",
       href: "/professional/clients",
       icon: Users,
       badge: (stats?.unique_clients_count && stats.unique_clients_count > 0) ? `${stats.unique_clients_count}` : null,
       badgeColor: "bg-[#211B38] text-[#A6A0BF]",
     },
     {
-      title: "Tin nhắn Khách hàng",
+      title: "Tin nhắn của khách",
       href: "/professional/chat",
       icon: MessageSquare,
-      badge: "1-1",
+      badge: stats?.unread_messages_count && stats.unread_messages_count > 0 ? `${stats.unread_messages_count} mới` : "1-1",
       badgeColor: "bg-[#49C8DC]/20 text-[#49C8DC]",
     },
   ];
@@ -98,7 +99,7 @@ export function ProfessionalSidebar({ onCloseMobile }: ProfessionalSidebarProps)
                   PRO
                 </span>
               </div>
-              <p className="text-[11px] text-[#A6A0BF]">Tâm Trí & Sức Khỏe Tinh Thần</p>
+              <p className="text-[11px] text-[#A6A0BF]">Cổng Reader Tarot & Thần số</p>
             </div>
           </div>
         </div>
@@ -109,8 +110,8 @@ export function ProfessionalSidebar({ onCloseMobile }: ProfessionalSidebarProps)
             <>
               <ShieldCheck className="w-4 h-4 text-[#10B981] flex-shrink-0" />
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#10B981]">Chuyên gia đã xác minh</p>
-                <p className="text-[10px] text-[#716A8E] truncate">Được phép nhận lịch tư vấn</p>
+                <p className="text-[11px] font-semibold text-[#10B981]">Hồ sơ đã được duyệt</p>
+                <p className="text-[10px] text-[#716A8E] truncate">Đang hiển thị trên danh bạ</p>
               </div>
             </>
           ) : (

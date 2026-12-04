@@ -4,9 +4,11 @@ from datetime import datetime, date
 from typing import Optional
 from bson import ObjectId, errors as bson_errors
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, is_user_vip_active, MongoUser
+from app.core.deps import get_current_user, get_db, is_pg_backend, is_user_vip_active, MongoUser
 from app.core.mongodb import MongoDBManager
+from app.repositories.user_repository import PGUserRepository
 from app.schemas.schemas import ProfileOut, ProfileUpdate, AvatarUploadResponse
 
 router = APIRouter(prefix="/profile", tags=["User Profile"])
@@ -123,10 +125,22 @@ def _format_profile_out(user_doc: dict) -> ProfileOut:
 
 
 @router.get("/me", response_model=ProfileOut)
-async def get_my_profile(current_user: MongoUser = Depends(get_current_user)):
+async def get_my_profile(
+    current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Return full private profile (including birth_date & address) strictly for the authenticated owner."""
-    db = MongoDBManager.get_db()
-    user_doc = await db.users.find_one(_build_user_id_query(current_user.id))
+    if is_pg_backend():
+        pg_user = PGUserRepository.get_by_id(db, current_user.id)
+        if not pg_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy hồ sơ người dùng.",
+            )
+        return _format_profile_out(PGUserRepository.to_profile_dict(pg_user))
+
+    mongo_db = MongoDBManager.get_db()
+    user_doc = await mongo_db.users.find_one(_build_user_id_query(current_user.id))
     if not user_doc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -139,17 +153,60 @@ async def get_my_profile(current_user: MongoUser = Depends(get_current_user)):
 async def update_my_profile(
     profile_in: ProfileUpdate,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """
     Update authenticated user's own profile fields ONLY.
     Allow-listed fields: full_name, birth_date, address, avatar_url (or remove_avatar).
     Never modifies email, role, is_verified, is_vip, vip_status, vip_expires_at, or age.
     """
-    db = MongoDBManager.get_db()
+    fields_set = profile_in.model_fields_set
+
+    if is_pg_backend():
+        full_name_val = ...
+        birth_date_val = ...
+        address_val = ...
+        avatar_url_val = ...
+
+        if "full_name" in fields_set and profile_in.full_name is not None:
+            full_name_val = profile_in.full_name.strip()
+
+        if "birth_date" in fields_set:
+            birth_date_val = None if profile_in.birth_date is None else profile_in.birth_date.strftime("%Y-%m-%d")
+
+        if "address" in fields_set:
+            if profile_in.address is None or profile_in.address.strip() == "":
+                address_val = None
+            else:
+                address_val = profile_in.address.strip()
+
+        if profile_in.remove_avatar:
+            avatar_url_val = None
+        elif "avatar_url" in fields_set:
+            if profile_in.avatar_url is None or profile_in.avatar_url.strip() == "":
+                avatar_url_val = None
+            else:
+                avatar_url_val = validate_avatar_data_uri(profile_in.avatar_url)
+
+        updated_user = PGUserRepository.update_profile(
+            db,
+            current_user.id,
+            full_name=full_name_val,
+            birth_date=birth_date_val,
+            address=address_val,
+            avatar_url=avatar_url_val,
+        )
+        if not updated_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy hồ sơ sau khi cập nhật.",
+            )
+        return _format_profile_out(PGUserRepository.to_profile_dict(updated_user))
+
+    mongo_db = MongoDBManager.get_db()
     query = _build_user_id_query(current_user.id)
 
     update_fields: dict = {"updated_at": datetime.utcnow()}
-    fields_set = profile_in.model_fields_set
 
     if "full_name" in fields_set and profile_in.full_name is not None:
         update_fields["full_name"] = profile_in.full_name.strip()
@@ -174,8 +231,8 @@ async def update_my_profile(
         else:
             update_fields["avatar_url"] = validate_avatar_data_uri(profile_in.avatar_url)
 
-    await db.users.update_one(query, {"$set": update_fields})
-    updated_doc = await db.users.find_one(query)
+    await mongo_db.users.update_one(query, {"$set": update_fields})
+    updated_doc = await mongo_db.users.find_one(query)
     if not updated_doc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -186,11 +243,18 @@ async def update_my_profile(
 
 
 @router.delete("/me/avatar", response_model=AvatarUploadResponse)
-async def remove_my_avatar(current_user: MongoUser = Depends(get_current_user)):
+async def remove_my_avatar(
+    current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Remove authenticated user's avatar."""
-    db = MongoDBManager.get_db()
+    if is_pg_backend():
+        PGUserRepository.remove_avatar(db, current_user.id)
+        return AvatarUploadResponse(avatar_url=None, message="Đã xóa ảnh đại diện thành công.")
+
+    mongo_db = MongoDBManager.get_db()
     query = _build_user_id_query(current_user.id)
-    await db.users.update_one(
+    await mongo_db.users.update_one(
         query,
         {"$set": {"avatar_url": None, "updated_at": datetime.utcnow()}},
     )
@@ -202,6 +266,7 @@ async def reject_other_user_profile_update(
     target_user_id: str,
     profile_in: ProfileUpdate,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """Explicitly reject attempts to edit another user's profile."""
     if target_user_id != current_user.id:
@@ -209,4 +274,4 @@ async def reject_other_user_profile_update(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bạn không có quyền chỉnh sửa hồ sơ của tài khoản khác.",
         )
-    return await update_my_profile(profile_in=profile_in, current_user=current_user)
+    return await update_my_profile(profile_in=profile_in, current_user=current_user, db=db)

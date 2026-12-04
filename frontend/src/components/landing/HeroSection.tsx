@@ -38,10 +38,10 @@ export function HeroSection() {
               <span>HỆ SINH THÁI CHĂM SÓC SỨC KHỎE TINH THẦN</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-[44px] xl:text-[48px] font-bold tracking-tight leading-[1.22] text-[var(--text-primary)]">
+            <h1 className="text-[30px]/[1.3] sm:text-[36px]/[1.3] lg:text-[42px]/[1.3] xl:text-[46px]/[1.3] font-bold tracking-tight text-[var(--text-primary)]">
               <span className="block">Lắng Nghe Tâm Trí • Thấu Hiểu Cảm Xúc</span>
               <span
-                className={`block mt-2 bg-clip-text text-transparent ${
+                className={`block mt-3 py-0.5 bg-clip-text text-transparent ${
                   isLight
                     ? "bg-gradient-to-r from-[#245C7A] via-[#326F65] to-[#6E8F5E]"
                     : "bg-gradient-to-r from-[#8DBDDC] via-[#75B8AC] to-[#CBE0A8]"

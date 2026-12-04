@@ -72,13 +72,27 @@ export function Sidebar() {
           badge: "DASS-21",
           badgeColor: isLight ? "bg-[#326F65] text-white" : "bg-[#75B8AC] text-[#111B27]",
         },
+        {
+          name: "Lộ trình chăm sóc",
+          href: "/wellness-plan",
+          icon: HeartHandshake,
+          badge: "Thích ứng",
+          badgeColor: isLight ? "bg-[#DCEDE6] text-[#28594F]" : "bg-[#1E3634] text-[#CBEAE2]",
+        },
         { name: "Phân tích cảm xúc AI", href: "/ai-analysis", icon: Sparkles },
         { name: "Nhật ký cảm xúc", href: "/journal", icon: BookOpen },
         { name: "Lịch sử phân tích", href: "/history", icon: History },
+        {
+          name: "Cơ sở hỗ trợ tâm lý",
+          href: "/support-centers",
+          icon: ShieldCheck,
+          badge: "Xác minh",
+          badgeColor: isLight ? "bg-[#DCEDE6] text-[#28594F]" : "bg-[#1E3634] text-[#CBEAE2]",
+        },
       ],
     },
     {
-      title: "KẾT NỐI & HỖ TRỢ",
+      title: "KẾT NỐI CỘNG ĐỒNG",
       items: [
         { name: "Cộng đồng chia sẻ", href: "/community", icon: Users },
         {
@@ -88,28 +102,28 @@ export function Sidebar() {
           badge: "MỚI",
           badgeColor: isLight ? "bg-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] text-[#CBE4F5]",
         },
-        {
-          name: "Tìm chuyên gia",
-          href: "/experts",
-          icon: UserCheck,
-          badge: "Uy tín",
-          badgeColor: isLight ? "bg-[#DCEDE6] text-[#28594F]" : "bg-[#1E3634] text-[#CBEAE2]",
-        },
-        { name: "Lịch tư vấn", href: "/appointments", icon: Calendar },
-        {
-          name: "Nhắn tin Chuyên gia",
-          href: "/chat",
-          icon: MessageSquare,
-          badge: "1-1",
-          badgeColor: isLight ? "bg-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] text-[#CBE4F5]",
-        },
       ],
     },
     {
-      title: "KHÁM PHÁ BẢN THÂN",
+      title: "TAROT & THẦN SỐ HỌC",
       items: [
         { name: "Tarot chiêm nghiệm", href: "/tarot", icon: Layers },
         { name: "Thần số học", href: "/numerology", icon: Compass },
+        {
+          name: "Đặt lịch Tarot & Thần số",
+          href: "/experts",
+          icon: UserCheck,
+          badge: "1-1",
+          badgeColor: isLight ? "bg-[#E9DFC3] text-[#5C4917]" : "bg-[#FFCB24]/20 text-[#FFCB24]",
+        },
+        { name: "Lịch hẹn của tôi", href: "/appointments", icon: Calendar },
+        {
+          name: "Nhắn tin Reader",
+          href: "/chat",
+          icon: MessageSquare,
+          badge: "Riêng tư",
+          badgeColor: isLight ? "bg-[#D5E7F2] text-[#244F68]" : "bg-[#1C3140] text-[#CBE4F5]",
+        },
       ],
     },
     {

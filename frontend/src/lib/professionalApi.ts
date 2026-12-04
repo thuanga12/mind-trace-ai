@@ -1,21 +1,33 @@
 import { fetchWithAuth } from "@/lib/api";
 
+export type ProviderType = "TAROT_READER" | "NUMEROLOGY_READER" | "BOTH";
+export type ProviderModerationStatus = "pending" | "approved" | "rejected" | "hidden";
+
 export interface ProfessionalInfoSummary {
   id: string;
   full_name?: string | null;
   title?: string | null;
+  provider_type?: ProviderType;
+  session_duration_minutes?: number;
   avatar_url?: string | null;
   hourly_rate?: string | null;
+  moderation_status?: ProviderModerationStatus;
 }
 
 export interface ProfessionalStats {
   is_verified: boolean;
+  moderation_status?: ProviderModerationStatus;
+  is_hidden?: boolean;
+  provider_type?: ProviderType;
   total_appointments: number;
   today_appointments: number;
   upcoming_appointments: number;
   completed_appointments: number;
   cancelled_appointments: number;
   unique_clients_count: number;
+  available_slots_count?: number;
+  total_slots_count?: number;
+  unread_messages_count?: number;
   professional_info: ProfessionalInfoSummary;
 }
 
@@ -25,6 +37,7 @@ export interface ProfessionalProfile {
   email: string;
   full_name: string;
   title: string;
+  provider_type?: ProviderType;
   avatar_url?: string | null;
   bio: string;
   specializations: string[];
@@ -32,9 +45,13 @@ export interface ProfessionalProfile {
   rating: number;
   reviews_count: number;
   hourly_rate: string;
+  session_duration_minutes?: number;
   consultation_formats: string[];
   credentials: string[];
   is_verified: boolean;
+  moderation_status?: ProviderModerationStatus;
+  moderation_reason?: string | null;
+  is_hidden?: boolean;
   is_demonstration_data: boolean;
   created_at?: string | null;
   updated_at?: string | null;
@@ -43,11 +60,13 @@ export interface ProfessionalProfile {
 export interface ProfessionalProfileUpdate {
   full_name?: string;
   title?: string;
+  provider_type?: ProviderType;
   avatar_url?: string;
   bio?: string;
   specializations?: string[];
   experience_years?: number;
   hourly_rate?: string;
+  session_duration_minutes?: number;
   consultation_formats?: string[];
 }
 
@@ -82,6 +101,8 @@ export interface ProfessionalAppointment {
   professional_id: string;
   scheduled_time: string;
   format: string;
+  service_category?: "TAROT_NUMEROLOGY" | "LEGACY_CONSULTATION";
+  service_type?: "TAROT" | "NUMEROLOGY" | "BOTH" | "LEGACY_MENTAL_HEALTH";
   status: AppointmentStatus;
   notes?: string | null;
   created_at?: string | null;

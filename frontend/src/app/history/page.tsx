@@ -99,7 +99,7 @@ export default function HistoryPage() {
     setErrorMsg(null);
 
     try {
-      // Parallel fetch: screening results and AI analysis results from MongoDB Atlas
+      // Parallel fetch: screening results and AI analysis results from hệ thống
       const [resScreening, resAI] = await Promise.all([
         fetchWithAuth("/api/v1/questionnaires/user/results"),
         fetchWithAuth("/api/v1/ai/user/results"),
@@ -198,7 +198,7 @@ export default function HistoryPage() {
       setHistoryList(items);
       setIsUsingApi(true);
     } catch {
-      setErrorMsg("Không thể tải lịch sử từ máy chủ MongoDB Atlas.");
+      setErrorMsg("Không thể tải lịch sử từ máy chủ.");
       setIsUsingApi(false);
     } finally {
       setIsLoading(false);
@@ -241,7 +241,7 @@ export default function HistoryPage() {
           </div>
           <h1 className="text-2xl font-extrabold text-[#F7F5FF]">Lịch sử Sàng lọc & Phân tích</h1>
           <p className="text-xs text-[#A6A0BF] mt-1">
-            Theo dõi sự chuyển biến cảm xúc, kết quả trắc nghiệm lâm sàng và lịch sử phân tích AI lưu trữ trên MongoDB Atlas.
+            Theo dõi sự chuyển biến cảm xúc, kết quả trắc nghiệm lâm sàng và lịch sử phân tích AI lưu trữ bảo mật trên hệ thống.
           </p>
         </div>
 
@@ -335,7 +335,7 @@ export default function HistoryPage() {
             <Lock className="w-5 h-5 text-[#FFCB24] flex-shrink-0" />
             <div className="text-xs text-[#A6A0BF]">
               <span className="font-bold text-[#F7F5FF]">Dữ liệu cá nhân được mã hóa: </span>
-              Đăng nhập để xem toàn bộ lịch sử được đồng bộ an toàn từ máy chủ MongoDB Atlas.
+              Đăng nhập để xem toàn bộ lịch sử được đồng bộ an toàn từ máy chủ.
             </div>
           </div>
           <button
@@ -360,7 +360,7 @@ export default function HistoryPage() {
             }`}
           >
             <Server className="w-3 h-3" />
-            <span>{isUsingApi ? "MongoDB Atlas: Đã đồng bộ" : "Dữ liệu minh họa"}</span>
+            <span>{isUsingApi ? "Dữ liệu: Đã đồng bộ" : "Dữ liệu minh họa"}</span>
           </span>
         </div>
       </div>
@@ -369,7 +369,7 @@ export default function HistoryPage() {
       {isLoading && (
         <div className="astra-card p-12 text-center text-xs text-[#A6A0BF] flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin text-[#6457E8]" />
-          <span>Đang tải lịch sử đánh giá từ MongoDB Atlas...</span>
+          <span>Đang tải lịch sử đánh giá từ hệ thống...</span>
         </div>
       )}
 

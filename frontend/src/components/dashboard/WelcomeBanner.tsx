@@ -1,13 +1,84 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Heart, Brain, ArrowUpRight } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
+import { fetchWithAuth } from "@/lib/api";
+
+interface CalmOverview {
+  weekly_calm_index: number | null;
+  weekly_calm_delta: number | null;
+  weekly_checkins_count: number;
+}
 
 export function WelcomeBanner() {
   const { user } = useAuth();
   const userName = user?.fullName || "Bạn";
+  const [calm, setCalm] = useState<CalmOverview | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function loadCalmIndex() {
+      if (!user?.id) {
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const res = await fetchWithAuth("/api/v1/dashboard/overview?days=7");
+        if (res.ok && active) {
+          const data = await res.json();
+          setCalm({
+            weekly_calm_index:
+              typeof data.weekly_calm_index === "number" ? data.weekly_calm_index : null,
+            weekly_calm_delta:
+              typeof data.weekly_calm_delta === "number" ? data.weekly_calm_delta : null,
+            weekly_checkins_count: Number(data.weekly_checkins_count ?? 0),
+          });
+        }
+      } catch {
+        // Keep null state gracefully if offline
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void loadCalmIndex();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const renderDeltaText = () => {
+    if (isLoading) {
+      return <span className="text-[10px] text-[#716A8E] mt-1">Đang tính từ dữ liệu...</span>;
+    }
+    if (calm === null || calm.weekly_calm_index === null) {
+      return <span className="text-[10px] text-[#716A8E] mt-1">Hãy điểm danh cảm xúc hôm nay</span>;
+    }
+    if (calm.weekly_calm_delta === null) {
+      return (
+        <span className="text-[10px] text-[#49C8DC] mt-1">
+          Từ {calm.weekly_checkins_count} lượt điểm danh tuần này
+        </span>
+      );
+    }
+    if (calm.weekly_calm_delta > 0) {
+      return (
+        <span className="text-[10px] text-[#10B981] mt-1">
+          ↑ +{calm.weekly_calm_delta} điểm so với tuần trước
+        </span>
+      );
+    }
+    if (calm.weekly_calm_delta < 0) {
+      return (
+        <span className="text-[10px] text-[#FF4D8D] mt-1">
+          ↓ {calm.weekly_calm_delta} điểm so với tuần trước
+        </span>
+      );
+    }
+    return <span className="text-[10px] text-[#A6A0BF] mt-1">Ổn định so với tuần trước</span>;
+  };
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#302848] bg-gradient-to-r from-[#171329] via-[#211B38] to-[#120E22] p-6 lg:p-8 shadow-card">
@@ -57,17 +128,32 @@ export function WelcomeBanner() {
           </div>
         </div>
 
-        {/* Quick status badge on the right */}
-        <div className="hidden lg:flex flex-col items-center justify-center p-5 rounded-2xl bg-[#090813]/60 border border-[#302848] min-w-[200px] text-center">
+        {/* Real Weekly Calm Index calculated from user's emotion check-ins */}
+        <div
+          className="hidden lg:flex flex-col items-center justify-center p-5 rounded-2xl bg-[#090813]/60 border border-[#302848] min-w-[210px] text-center"
+          title="Tính từ dữ liệu điểm danh 7 ngày gần nhất: 60% Tâm trạng + 30% Năng lượng + 10% Độ đều đặn"
+        >
           <div className="w-12 h-12 rounded-full bg-[#6457E8]/20 border border-[#6457E8] flex items-center justify-center mb-2">
             <Heart className="w-6 h-6 text-[#FF4D8D]" />
           </div>
           <p className="text-xs text-[#716A8E]">Chỉ số thư thái tuần</p>
-          <p className="text-2xl font-bold text-[#49C8DC] mt-0.5">78 / 100</p>
-          <span className="text-[10px] text-[#10B981] mt-1">↑ +5% so với tuần trước</span>
+          {isLoading ? (
+            <div className="h-8 w-24 rounded-lg bg-[#211B38] animate-pulse mt-1" />
+          ) : (
+            <p className="text-2xl font-bold text-[#49C8DC] mt-0.5">
+              {calm?.weekly_calm_index !== null && calm?.weekly_calm_index !== undefined
+                ? `${calm.weekly_calm_index} / 100`
+                : "— / 100"}
+            </p>
+          )}
+          {renderDeltaText()}
+          {!isLoading && calm && calm.weekly_checkins_count > 0 && calm.weekly_calm_delta !== null && (
+            <span className="text-[10px] text-[#716A8E] mt-0.5">
+              Dựa trên {calm.weekly_checkins_count} lượt điểm danh 7 ngày
+            </span>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

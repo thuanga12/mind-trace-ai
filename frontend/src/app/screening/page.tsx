@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   CheckCircle,
   RefreshCw,
-  PhoneCall,
   History,
   Server,
   FileWarning,
@@ -23,10 +22,10 @@ import {
   Hospital,
   Lock,
 } from "lucide-react";
-import { CRISIS_HOTLINE_VI, formatDateVi } from "@/lib/utils";
+import { formatDateVi } from "@/lib/utils";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
-import { fetchWithAuth } from "@/lib/api";
+import { fetchWithAuth, resolveApiUrl } from "@/lib/api";
 import { Dass21CalmExperience } from "@/components/screening/Dass21CalmExperience";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -182,7 +181,7 @@ export default function ScreeningPage() {
     async function loadCatalog() {
       setIsLoadingCatalog(true);
       try {
-        const res = await fetch("/api/v1/questionnaires");
+        const res = await fetch(resolveApiUrl("/api/v1/questionnaires"));
         if (res.ok && active) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
@@ -205,7 +204,7 @@ export default function ScreeningPage() {
   const fetchQuestionnaireDef = useCallback(async (code: string): Promise<QuestionnaireDef | null> => {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/v1/questionnaires/${code}`);
+      const res = await fetch(resolveApiUrl(`/api/v1/questionnaires/${code}`));
       if (res.ok) {
         const def: QuestionnaireDef = await res.json();
         setIsUsingApi(true);
@@ -362,7 +361,7 @@ export default function ScreeningPage() {
               : phq4 >= 3
                 ? "Mức độ nhẹ (PHQ-4: 3–5)"
                 : "Bình thường / Tối thiểu (PHQ-4: 0–2)",
-        interpretation_vi: "Kết quả tính cục bộ (đăng nhập để lưu lên MongoDB Atlas).",
+        interpretation_vi: "Kết quả tính cục bộ (đăng nhập để lưu vào tài khoản).",
         recommendations_vi: [],
         recommend_phq9: phq2 >= 3,
         recommend_gad7: gad2 >= 3,
@@ -419,7 +418,7 @@ export default function ScreeningPage() {
     }
 
     if (!isAuthenticated || isDemoMode) {
-      setErrorMsg("Vui lòng đăng nhập tài khoản thật để chấm điểm và lưu kết quả lên MongoDB Atlas.");
+      setErrorMsg("Vui lòng đăng nhập tài khoản thật để chấm điểm và lưu kết quả vào hệ thống.");
       return;
     }
 
@@ -452,7 +451,7 @@ export default function ScreeningPage() {
   const handleSubmitDassStress = async () => {
     if (!activeDef) return;
     if (!isAuthenticated || isDemoMode) {
-      setErrorMsg("Vui lòng đăng nhập tài khoản thật để chấm điểm và lưu kết quả DASS-21 Stress lên MongoDB Atlas.");
+      setErrorMsg("Vui lòng đăng nhập tài khoản thật để chấm điểm và lưu kết quả DASS-21 Stress vào hệ thống.");
       return;
     }
 
@@ -631,7 +630,7 @@ export default function ScreeningPage() {
                 }`}
               >
                 <Server className="w-3 h-3" />
-                <span>{isUsingApi ? "FastAPI + Atlas" : "Đang kết nối"}</span>
+                <span>{isUsingApi ? "Hệ thống đã kết nối" : "Đang kết nối"}</span>
               </span>
             </div>
           </div>
@@ -696,13 +695,6 @@ export default function ScreeningPage() {
                   Hãy nhắn tin hoặc gọi ngay cho một <strong>người thân, bạn bè đáng tin cậy</strong>, hoặc trao đổi
                   trực tiếp với <strong>bác sĩ / chuyên gia tâm lý</strong> để có người đồng hành lúc này.
                 </p>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF4D8D] text-white font-bold text-xs shadow-md hover:opacity-90 mt-1"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>Gọi {CRISIS_HOTLINE_VI.name}: {CRISIS_HOTLINE_VI.phone}</span>
-                </a>
               </div>
 
               <div className="p-4 rounded-xl bg-[#090813]/90 border border-[#FF4D8D]/50 space-y-2">
@@ -711,16 +703,8 @@ export default function ScreeningPage() {
                   <span>2. Nếu bạn đang gặp nguy hiểm ngay lúc này</span>
                 </div>
                 <p className="text-xs text-[#F7F5FF] leading-relaxed">
-                  Vui lòng <strong>gọi ngay cấp cứu y tế {CRISIS_HOTLINE_VI.emergencyPhone}</strong> hoặc{" "}
-                  <strong>đến ngay cơ sở cấp cứu y tế gần nhất</strong> để được bảo vệ và hỗ trợ trực tiếp.
+                  Vui lòng <strong>đến ngay cơ sở y tế gần nhất</strong> hoặc nhờ người thân bên cạnh hỗ trợ trực tiếp để được bảo vệ an toàn.
                 </p>
-                <a
-                  href={`tel:${CRISIS_HOTLINE_VI.emergencyPhone}`}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FFCB24] text-black font-extrabold text-xs shadow-md hover:opacity-90 mt-1"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>Gọi Cấp cứu Y tế Quốc gia: {CRISIS_HOTLINE_VI.emergencyPhone}</span>
-                </a>
               </div>
             </div>
 
@@ -730,10 +714,10 @@ export default function ScreeningPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <Link
-                href="/experts"
+                href="/support-centers"
                 className="px-4 py-2 rounded-xl bg-[#211B38] border border-[#6457E8]/50 text-xs font-semibold text-[#F7F5FF] hover:border-[#6457E8]"
               >
-                Xem danh mục tham vấn chuyên gia
+                Tìm cơ sở hỗ trợ tâm lý chính thống
               </Link>
               <button
                 type="button"
@@ -757,7 +741,7 @@ export default function ScreeningPage() {
             <div className="p-4 rounded-xl bg-[#211B38]/90 border border-[#6457E8]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs text-[#A6A0BF]">
                 <Lock className="w-4 h-4 text-[#FFCB24] flex-shrink-0" />
-                <span>Đăng nhập để chấm điểm qua FastAPI và lưu lịch sử sàng lọc vào tài khoản trên MongoDB Atlas.</span>
+                <span>Đăng nhập để chấm điểm qua FastAPI và lưu lịch sử sàng lọc vào tài khoản cá nhân của bạn.</span>
               </div>
               <Link href="/login" className="px-4 py-2 rounded-lg gradient-btn-primary text-xs font-semibold flex-shrink-0">
                 Đăng nhập
@@ -904,7 +888,7 @@ export default function ScreeningPage() {
               </h3>
               <p className={`text-sm mt-1 leading-relaxed ${isLight ? "text-[#6D756F]" : "text-[#A6A0BF]"}`}>
                 Trả lời nhẹ nhàng từng câu một về cảm nhận của bạn trong <strong>1 tuần qua</strong>. Kết quả phân tách
-                rõ 3 nhóm Trầm cảm, Lo âu, Stress kèm gợi ý chăm sóc phù hợp và lưu vào lịch sử trên MongoDB Atlas.
+                rõ 3 nhóm Trầm cảm, Lo âu, Stress kèm gợi ý chăm sóc phù hợp và lưu vào lịch sử cá nhân.
               </p>
               <p className={`text-[11px] mt-1.5 ${isLight ? "text-[#7A847D]" : "text-[#716A8E]"}`}>
                 Phiên bản: {dassMeta?.version || "DASS21-VI-DRAFT-1"} • Công thức: DASS21-X2 • Lovibond &amp; Lovibond (1995); Tran et al. (2013)
@@ -1266,7 +1250,7 @@ export default function ScreeningPage() {
                 Quay lại danh sách thang đo
               </button>
               <Link href="/history" className="px-4 py-2 rounded-xl gradient-btn-primary text-xs font-semibold">
-                Xem lịch sử trên MongoDB Atlas
+                Xem lịch sử đánh giá
               </Link>
             </div>
           </div>
@@ -1367,7 +1351,7 @@ export default function ScreeningPage() {
                 <p className="text-sm font-bold text-[#F7F5FF] mt-0.5">{tier2Result.severity_label_vi}</p>
               </div>
               <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30">
-                Đã lưu lên MongoDB Atlas
+                Đã lưu an toàn
               </span>
             </div>
 

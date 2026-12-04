@@ -3,9 +3,11 @@ import re
 from typing import List, Optional
 from bson import ObjectId, errors as bson_errors
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, MongoUser
+from app.core.deps import get_current_user, get_db, is_pg_backend, MongoUser
 from app.core.mongodb import MongoDBManager
+from app.repositories.journal_repository import PGJournalRepository
 from app.schemas.schemas import JournalCreate, JournalUpdate, JournalOut
 
 router = APIRouter(prefix="/journals", tags=["Personal Journal"])
@@ -31,7 +33,12 @@ async def get_journals(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        docs = PGJournalRepository.list_for_user(db, current_user.id, search=search, skip=skip, limit=limit)
+        return [_to_journal_out(d) for d in docs]
+
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:
@@ -58,7 +65,21 @@ async def get_journals(
 async def create_journal(
     entry_in: JournalCreate,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        doc = PGJournalRepository.create(
+            db,
+            user_id=current_user.id,
+            title=entry_in.title,
+            content=entry_in.content,
+            mood_score=entry_in.mood_score,
+            mood_tag=entry_in.mood_tag,
+            tags=entry_in.tags,
+            is_private=entry_in.is_private,
+        )
+        return _to_journal_out(doc)
+
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:
@@ -97,7 +118,26 @@ async def update_journal(
     journal_id: str,
     update_data: JournalUpdate,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        updated = PGJournalRepository.update(
+            db,
+            journal_id=journal_id,
+            user_id=current_user.id,
+            title=update_data.title,
+            content=update_data.content,
+            mood_score=update_data.mood_score,
+            mood_tag=update_data.mood_tag,
+            tags=update_data.tags,
+        )
+        if not updated:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy bài nhật ký hoặc bạn không có quyền sửa.",
+            )
+        return _to_journal_out(updated)
+
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:
@@ -141,7 +181,16 @@ async def update_journal(
 async def delete_journal(
     journal_id: str,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        deleted = PGJournalRepository.delete(db, journal_id=journal_id, user_id=current_user.id)
+        if not deleted:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy bài nhật ký hoặc bạn không có quyền xóa.",
+            )
+        return {"message": "Đã xóa bài nhật ký thành công."}
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:

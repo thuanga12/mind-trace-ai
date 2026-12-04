@@ -212,7 +212,7 @@ export default function VipPage() {
           </p>
           <p>
             Hệ thống hiện chưa kết nối cổng thu tiền thật. Giá hiển thị là{" "}
-            <strong>giá minh họa từ cấu hình backend</strong>. Luồng mua vẫn tạo đơn hàng thật trên MongoDB Atlas,
+            <strong>giá minh họa từ cấu hình backend</strong>. Luồng mua vẫn tạo đơn hàng thật trên hệ thống,
             đối chiếu mã đơn & số tiền và xử lý chống gia hạn lặp (idempotent) ở backend.
           </p>
           <p className="text-[11px] text-[#716A8E]">
@@ -257,7 +257,7 @@ export default function VipPage() {
       {isLoading ? (
         <div className="astra-card p-10 text-center space-y-3">
           <Loader2 className="w-7 h-7 text-[#FFCB24] animate-spin mx-auto" />
-          <p className="text-xs text-[#A6A0BF]">Đang tải cấu hình gói VIP từ MongoDB Atlas...</p>
+          <p className="text-xs text-[#A6A0BF]">Đang tải cấu hình gói VIP từ hệ thống...</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -315,7 +315,17 @@ export default function VipPage() {
             )}
 
             {/* Create Order / Pending Order Action */}
-            {!pendingOrder ? (
+            {!vipStatus?.payment_simulation_enabled ? (
+              <div className="p-4 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2 text-center">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFCB24]/15 border border-[#FFCB24]/30 text-[#B48200] dark:text-[#FFCB24] text-[11px] font-bold">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Thanh toán VIP đang tạm ngưng (MVP)</span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Tính năng thanh toán ngân hàng & nâng cấp VIP đang tạm khóa trong giai đoạn thử nghiệm người dùng thật. Hệ thống không tự kích hoạt VIP khi chưa có cổng thanh toán chính thức.
+                </p>
+              </div>
+            ) : !pendingOrder ? (
               <button
                 onClick={handleCreateOrder}
                 disabled={isCreatingOrder || !vipStatus?.payment_simulation_enabled}
@@ -396,7 +406,7 @@ export default function VipPage() {
 
             <p className="text-[11px] text-[#716A8E] flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#49C8DC] flex-shrink-0" />
-              Quyền VIP được kiểm tra trực tiếp tại FastAPI + MongoDB Atlas. Các tính năng sức khỏe tâm lý cốt lõi (PHQ-9,
+              Quyền VIP được kiểm tra trực tiếp tại hệ thống bảo mật. Các tính năng sức khỏe tâm lý cốt lõi (PHQ-9,
               GAD-7, Nhật ký, Cộng đồng) luôn miễn phí và độc lập với gói VIP.
             </p>
           </div>

@@ -43,7 +43,7 @@ export function EmotionalTrendCharts() {
         setErrorMsg("Không thể tải dữ liệu phân tích cảm xúc từ máy chủ.");
       }
     } catch {
-      setErrorMsg("Lỗi kết nối máy chủ MongoDB Atlas khi tải biểu đồ.");
+      setErrorMsg("Lỗi kết nối máy chủ khi tải biểu đồ.");
     } finally {
       setIsLoading(false);
     }
@@ -153,7 +153,7 @@ export function EmotionalTrendCharts() {
             <div className="p-3 rounded-xl bg-[#090813] border border-[#302848]">
               <span className="text-[10px] text-[#716A8E]">Tổng điểm danh</span>
               <p className="text-lg font-bold text-[#49C8DC] mt-0.5">{totalCheckins}</p>
-              <span className="text-[9px] text-[#10B981]">Lưu trên MongoDB</span>
+              <span className="text-[9px] text-[#10B981]">Đã đồng bộ</span>
             </div>
           </div>
 
@@ -161,7 +161,7 @@ export function EmotionalTrendCharts() {
           {isLoading ? (
             <div className="h-64 w-full flex items-center justify-center text-xs text-[#A6A0BF] gap-2">
               <RefreshCw className="w-5 h-5 animate-spin text-[#6457E8]" />
-              <span>Đang tải biểu đồ cảm xúc từ MongoDB Atlas...</span>
+              <span>Đang tải biểu đồ cảm xúc từ hệ thống...</span>
             </div>
           ) : trendsData.length === 0 ? (
             <div className="h-64 w-full flex flex-col items-center justify-center text-center p-6 space-y-2 border border-dashed border-[#302848] rounded-xl">

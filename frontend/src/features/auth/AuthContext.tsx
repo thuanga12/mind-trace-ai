@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { User, UserRole } from "@/types";
+import { resolveApiUrl } from "@/lib/api";
 
 interface AuthContextType {
   user: User | null;
@@ -18,17 +19,56 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Module-level deduplication so React StrictMode double-mounts or fast navigations never spam /auth/me
+let inFlightAuthMePromise: Promise<User | null> | null = null;
+let lastAuthVerifiedToken: string | null = null;
+let lastAuthVerifiedAt = 0;
+const AUTH_VERIFY_TTL_MS = 60_000;
+
+async function verifyTokenOnce(token: string): Promise<User | null> {
+  if (inFlightAuthMePromise) {
+    return inFlightAuthMePromise;
+  }
+  inFlightAuthMePromise = (async () => {
+    const res = await fetch(resolveApiUrl("/api/v1/auth/me"), {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+    });
+    if (!res.ok) {
+      throw new Error(`AUTH_${res.status}`);
+    }
+    const remoteUser = await res.json();
+    const mappedUser: User = {
+      id: String(remoteUser.id),
+      email: remoteUser.email,
+      fullName: remoteUser.full_name,
+      role: remoteUser.role || "USER",
+      avatarUrl: remoteUser.avatar_url ?? null,
+      isVerified: remoteUser.is_verified || false,
+      isVip: Boolean(remoteUser.is_vip),
+      vipStatus: remoteUser.vip_status || (remoteUser.is_vip ? "vip" : "free"),
+      vipExpiresAt: remoteUser.vip_expires_at ?? null,
+      createdAt: remoteUser.created_at,
+    };
+    lastAuthVerifiedToken = token;
+    lastAuthVerifiedAt = Date.now();
+    return mappedUser;
+  })().finally(() => {
+    inFlightAuthMePromise = null;
+  });
+  return inFlightAuthMePromise;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDemoMode, setIsDemoMode] = useState(false);
 
-  // Initialize and check current user from token on load
+  // Initialize and check current user from token on load (optimistic hydration + deduplicated /auth/me)
   useEffect(() => {
     let isMounted = true;
 
     async function checkAuth() {
-      setIsLoading(true);
       const token = typeof window !== "undefined" ? localStorage.getItem("mindtrace_token") : null;
 
       if (!token) {
@@ -39,70 +79,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      // Optimistic hydration from cached user so protected UI paints immediately without blocking
+      const savedUserRaw = typeof window !== "undefined" ? localStorage.getItem("mindtrace_user") : null;
+      let hydratedUser: User | null = null;
+      if (savedUserRaw) {
+        try {
+          hydratedUser = JSON.parse(savedUserRaw) as User;
+          if (isMounted && hydratedUser) {
+            setUser(hydratedUser);
+            setIsLoading(false);
+          }
+        } catch {
+          hydratedUser = null;
+        }
+      }
+
       // If demo token
       if (token === "demo-jwt-token-active") {
-        const savedUser = typeof window !== "undefined" ? localStorage.getItem("mindtrace_user") : null;
-        if (savedUser && isMounted) {
-          try {
-            setUser(JSON.parse(savedUser));
-            setIsDemoMode(true);
-          } catch {
-            setUser(null);
-          }
+        if (isMounted) {
+          if (hydratedUser) setIsDemoMode(true);
+          setIsLoading(false);
         }
+        return;
+      }
+
+      // Skip redundant /auth/me if verified within last 60s for the same token
+      if (
+        hydratedUser &&
+        lastAuthVerifiedToken === token &&
+        Date.now() - lastAuthVerifiedAt < AUTH_VERIFY_TTL_MS
+      ) {
         if (isMounted) setIsLoading(false);
         return;
       }
 
       try {
-        const res = await fetch("/api/v1/auth/me", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        if (res.ok) {
-          const remoteUser = await res.json();
-          const mappedUser: User = {
-            id: String(remoteUser.id),
-            email: remoteUser.email,
-            fullName: remoteUser.full_name,
-            role: remoteUser.role || "USER",
-            avatarUrl: remoteUser.avatar_url ?? null,
-            isVerified: remoteUser.is_verified || false,
-            isVip: Boolean(remoteUser.is_vip),
-            vipStatus: remoteUser.vip_status || (remoteUser.is_vip ? "vip" : "free"),
-            vipExpiresAt: remoteUser.vip_expires_at ?? null,
-            createdAt: remoteUser.created_at,
-          };
-          if (isMounted) {
-            setUser(mappedUser);
-            localStorage.setItem("mindtrace_user", JSON.stringify(mappedUser));
-          }
-        } else {
+        const mappedUser = await verifyTokenOnce(token);
+        if (isMounted && mappedUser) {
+          setUser(mappedUser);
+          localStorage.setItem("mindtrace_user", JSON.stringify(mappedUser));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (msg === "AUTH_401" || msg === "AUTH_403") {
           // Token expired or invalid
           if (isMounted) {
             setUser(null);
             localStorage.removeItem("mindtrace_token");
             localStorage.removeItem("mindtrace_user");
           }
-        }
-      } catch (err) {
-        // Network error; check if cached token is still valid
-        const savedUser = typeof window !== "undefined" ? localStorage.getItem("mindtrace_user") : null;
-        if (savedUser && isMounted) {
-          try {
-            setUser(JSON.parse(savedUser));
-          } catch {
-            setUser(null);
-          }
+        } else if (hydratedUser && isMounted) {
+          // Transient network error: preserve hydrated session
+          setUser(hydratedUser);
         }
       } finally {
         if (isMounted) setIsLoading(false);
       }
     }
 
-    checkAuth();
+    void checkAuth();
     return () => {
       isMounted = false;
     };
@@ -111,9 +146,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/login", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password: password || "",
@@ -127,7 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: errorMsg };
       }
 
-      // Successful login from MongoDB Atlas
+      // Successful login from hệ thống
       const token = data.access_token;
       const remoteUser = data.user;
       const mappedUser: User = {
@@ -180,9 +216,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/register", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           full_name: fullName.trim(),
@@ -197,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: errorMsg };
       }
 
-      // MongoDB Atlas confirmed insert
+      // hệ thống confirmed insert
       const mappedUser: User = {
         id: String(data.id),
         email: data.email,
@@ -229,7 +266,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
+      await fetch(resolveApiUrl("/api/v1/auth/logout"), {
+        method: "POST",
+        credentials: "include",
+      });
     } catch {
       // ignore
     }
@@ -261,8 +301,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = typeof window !== "undefined" ? localStorage.getItem("mindtrace_token") : null;
     if (!token || token === "demo-jwt-token-active") return;
     try {
-      const res = await fetch("/api/v1/auth/me", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/me"), {
         headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
       if (res.ok) {
         const remoteUser = await res.json();
