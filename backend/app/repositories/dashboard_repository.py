@@ -198,19 +198,50 @@ class PGDashboardRepository:
                 "created_at": (last_screening.created_at or _utc_now()).isoformat(),
             }
 
-        cutoff = _utc_now() - timedelta(days=days)
-        timeframe_checkins = list(
+        now = _utc_now()
+        cutoff = now - timedelta(days=days)
+        prev_cutoff = now - timedelta(days=days * 2)
+
+        # Single query covering both current window & previous window (0 extra DB round-trips)
+        window_checkins = list(
             db.execute(
                 select(PGEmotionCheckin)
                 .where(
                     PGEmotionCheckin.user_id == user_id,
-                    PGEmotionCheckin.created_at >= cutoff,
+                    PGEmotionCheckin.created_at >= prev_cutoff,
                 )
                 .order_by(asc(PGEmotionCheckin.created_at))
-                .limit(100)
+                .limit(200)
             )
             .scalars()
             .all()
+        )
+
+        def _aware_dt(dt: Optional[datetime]) -> datetime:
+            if dt is None:
+                return now
+            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+        timeframe_checkins = [c for c in window_checkins if _aware_dt(c.created_at) >= cutoff]
+        prev_checkins = [c for c in window_checkins if _aware_dt(c.created_at) < cutoff]
+
+        def _compute_calm_index(rows: List[PGEmotionCheckin]) -> Optional[int]:
+            if not rows:
+                return None
+            avg_mood = sum(max(1, min(5, int(c.mood_score or 3))) for c in rows) / len(rows)
+            avg_energy = sum(max(1, min(5, int(c.energy_level or 3))) for c in rows) / len(rows)
+            mood_pct = ((avg_mood - 1.0) / 4.0) * 100.0
+            energy_pct = ((avg_energy - 1.0) / 4.0) * 100.0
+            consistency_pct = min(len(rows) / float(max(1, days)), 1.0) * 100.0
+            score = round(0.60 * mood_pct + 0.30 * energy_pct + 0.10 * consistency_pct)
+            return max(0, min(100, int(score)))
+
+        weekly_calm_index = _compute_calm_index(timeframe_checkins)
+        prev_calm_index = _compute_calm_index(prev_checkins)
+        weekly_calm_delta: Optional[int] = (
+            weekly_calm_index - prev_calm_index
+            if weekly_calm_index is not None and prev_calm_index is not None
+            else None
         )
 
         mood_trends: List[Dict[str, Any]] = []
@@ -269,6 +300,10 @@ class PGDashboardRepository:
         return {
             "weekly_mood_average": weekly_mood_avg,
             "energy_average": energy_avg,
+            "weekly_calm_index": weekly_calm_index,
+            "prev_calm_index": prev_calm_index,
+            "weekly_calm_delta": weekly_calm_delta,
+            "weekly_checkins_count": len(timeframe_checkins),
             "checkins_count": checkins_count,
             "journals_count": journals_count,
             "last_screening": last_screening_data,
