@@ -19,7 +19,8 @@ export interface Env {
   BLIND_INDEX_KEY: string;
   ANALYTICS_SECRET: string;
   CURSOR_SIGNING_KEY: string;
-  GEMINI_API_KEYS: string;
+  GEMINI_API_KEY: string;
+  GEMINI_API_KEYS?: string;
   CLOUDINARY_CLOUD_NAME: string;
   CLOUDINARY_API_KEY: string;
   CLOUDINARY_API_SECRET: string;
@@ -41,7 +42,8 @@ export class MindTraceBackendContainer extends Container<Env> {
       ANALYTICS_SECRET: env.ANALYTICS_SECRET || "",
       CURSOR_SIGNING_KEY: env.CURSOR_SIGNING_KEY || "",
       AI_PROVIDER: env.AI_PROVIDER || "gemini",
-      GEMINI_API_KEYS: env.GEMINI_API_KEYS || "",
+      GEMINI_API_KEY: env.GEMINI_API_KEY || "",
+      GEMINI_API_KEYS: env.GEMINI_API_KEYS || env.GEMINI_API_KEY || "",
       GEMINI_ENABLED: env.GEMINI_ENABLED || "true",
       GEMINI_D04_APPROVED: env.GEMINI_D04_APPROVED || "true",
       IMAGE_STORAGE: env.IMAGE_STORAGE || "cloudinary",

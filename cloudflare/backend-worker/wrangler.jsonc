@@ -40,6 +40,22 @@
   "env": {
     "staging": {
       "name": "mind-trace-api-staging",
+      "containers": [
+        {
+          "class_name": "MindTraceBackendContainer",
+          "image": "../../backend/Dockerfile",
+          "max_instances": 2,
+          "instance_type": "basic"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "MIND_TRACE_BACKEND",
+            "class_name": "MindTraceBackendContainer"
+          }
+        ]
+      },
       "vars": {
         "DATABASE_BACKEND": "postgresql",
         "AI_PROVIDER": "gemini",
@@ -54,6 +70,22 @@
     },
     "production": {
       "name": "mind-trace-api",
+      "containers": [
+        {
+          "class_name": "MindTraceBackendContainer",
+          "image": "../../backend/Dockerfile",
+          "max_instances": 3,
+          "instance_type": "basic"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "MIND_TRACE_BACKEND",
+            "class_name": "MindTraceBackendContainer"
+          }
+        ]
+      },
       "vars": {
         "DATABASE_BACKEND": "postgresql",
         "AI_PROVIDER": "gemini",
