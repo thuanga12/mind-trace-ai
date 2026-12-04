@@ -147,6 +147,11 @@ export function WelcomeBanner() {
             </p>
           )}
           {renderDeltaText()}
+          {!isLoading && calm && calm.weekly_checkins_count > 0 && calm.weekly_calm_delta !== null && (
+            <span className="text-[10px] text-[#716A8E] mt-0.5">
+              Dựa trên {calm.weekly_checkins_count} lượt điểm danh 7 ngày
+            </span>
+          )}
         </div>
       </div>
     </div>

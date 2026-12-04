@@ -1,3 +1,5 @@
+"use client";
+
 import dynamic from "next/dynamic";
 import { WelcomeBanner } from "@/components/dashboard/WelcomeBanner";
 import { EmotionalCheckinCard } from "@/components/dashboard/EmotionalCheckinCard";
