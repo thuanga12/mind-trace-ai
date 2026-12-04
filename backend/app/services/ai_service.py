@@ -94,8 +94,8 @@ class AIService:
                 "model": "safety-protocol",
             }
 
-        # Step 2: Validate server-side Gemini API key (read exclusively from backend/.env)
-        api_key = (settings.GEMINI_API_KEY or "").strip()
+        # Step 2: Validate server-side Gemini API key (strip accidental spaces/quotes from dashboard paste)
+        api_key = (settings.GEMINI_API_KEY or "").strip().strip('"').strip("'")
         if not api_key:
             logger.error("Gemini chat rejected: GEMINI_API_KEY is not configured.")
             raise AIServiceError(
@@ -286,14 +286,36 @@ class AIService:
         Preserved for /api/v1/ai/analyze-emotion.
         """
         if settings.AI_PROVIDER != "mock":
-            api_key = settings.AI_API_KEY or settings.GEMINI_API_KEY
+            api_key = (settings.AI_API_KEY or settings.GEMINI_API_KEY or "").strip().strip('"').strip("'")
             if not api_key:
-                raise ValueError("AI_PROVIDER yêu cầu cấu hình API Key trong file backend/.env.")
+                raise ValueError("AI_PROVIDER yêu cầu cấu hình GEMINI_API_KEY trên máy chủ.")
 
             try:
                 result = cls._call_external_llm_for_analysis(text, api_key)
                 result["is_mock"] = False
                 return result
+            except genai_errors.APIError as api_err:
+                code = getattr(api_err, "code", None)
+                err_status = getattr(api_err, "status", None)
+                logger.error(
+                    "External emotion analysis Gemini APIError (code=%s, status=%s).",
+                    code,
+                    err_status,
+                )
+                if code == 429:
+                    raise AIServiceError(
+                        429,
+                        "Dịch vụ Gemini AI đang tạm thời quá tải hoặc vượt hạn mức. Vui lòng thử lại sau ít phút.",
+                    )
+                if code in (400, 401, 403):
+                    raise AIServiceError(
+                        502,
+                        "Khóa xác thực GEMINI_API_KEY trên máy chủ không hợp lệ hoặc bị từ chối quyền truy cập.",
+                    )
+                raise AIServiceError(
+                    503,
+                    "Dịch vụ Gemini AI tạm thời không khả dụng. Vui lòng thử lại sau.",
+                )
             except Exception as exc:
                 logger.error("External emotion analysis failed (type=%s).", type(exc).__name__)
                 raise RuntimeError("Lỗi gọi dịch vụ phân tích cảm xúc AI.")
