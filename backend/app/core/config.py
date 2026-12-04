@@ -1,9 +1,9 @@
 import json
 import os
 from pathlib import Path
-from typing import List, Union
+from typing import Annotated, List, Union
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Automatically detect .env location (root or backend/.env)
 _current_dir = Path(__file__).resolve().parent
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     MONGODB_DB_NAME: str = "mind_trace_ai"
 
     # CORS (accepts either JSON list or comma-separated string in Render/Cloudflare env vars)
-    BACKEND_CORS_ORIGINS: List[str] = [
+    BACKEND_CORS_ORIGINS: Annotated[List[str], NoDecode] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
