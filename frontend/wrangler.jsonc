@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mind-trace-web",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".next/static",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "NEXT_PUBLIC_API_URL": "https://mind-trace-api-staging.workers.dev"
+  },
+  "env": {
+    "staging": {
+      "name": "mind-trace-web-staging",
+      "vars": {
+        "NEXT_PUBLIC_API_URL": "https://mind-trace-api-staging.workers.dev"
+      }
+    },
+    "production": {
+      "name": "mind-trace-web",
+      "vars": {
+        "NEXT_PUBLIC_API_URL": "https://mind-trace-api.workers.dev"
+      }
+    }
+  }
+}

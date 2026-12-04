@@ -22,9 +22,28 @@ export function getAuthHeaders(extraHeaders?: HeadersInit): HeadersInit {
   return headers;
 }
 
+const CONFIGURED_API_URL = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
+const IS_LOCAL_API =
+  !CONFIGURED_API_URL ||
+  CONFIGURED_API_URL.includes("://localhost") ||
+  CONFIGURED_API_URL.includes("://127.0.0.1");
+
+/**
+ * Resolve API URL safely across local dev and Cloudflare production/staging:
+ * - Local dev: keeps relative `/api/v1/...` (handled by Next.js rewrite proxy).
+ * - Deployed (non-localhost NEXT_PUBLIC_API_URL): calls the real HTTPS backend directly.
+ */
+export function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (!IS_LOCAL_API && url.startsWith("/")) {
+    return `${CONFIGURED_API_URL}${url}`;
+  }
+  return url;
+}
+
 export async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
   const headers = getAuthHeaders(options.headers);
-  return fetch(url, {
+  return fetch(resolveApiUrl(url), {
     ...options,
     headers,
     credentials: "include", // send cookies alongside

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { User, UserRole } from "@/types";
+import { resolveApiUrl } from "@/lib/api";
 
 interface AuthContextType {
   user: User | null;
@@ -29,8 +30,9 @@ async function verifyTokenOnce(token: string): Promise<User | null> {
     return inFlightAuthMePromise;
   }
   inFlightAuthMePromise = (async () => {
-    const res = await fetch("/api/v1/auth/me", {
+    const res = await fetch(resolveApiUrl("/api/v1/auth/me"), {
       headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
     });
     if (!res.ok) {
       throw new Error(`AUTH_${res.status}`);
@@ -144,9 +146,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/login", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password: password || "",
@@ -213,9 +216,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/register", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           full_name: fullName.trim(),
@@ -262,7 +266,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
+      await fetch(resolveApiUrl("/api/v1/auth/logout"), {
+        method: "POST",
+        credentials: "include",
+      });
     } catch {
       // ignore
     }
@@ -294,8 +301,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = typeof window !== "undefined" ? localStorage.getItem("mindtrace_token") : null;
     if (!token || token === "demo-jwt-token-active") return;
     try {
-      const res = await fetch("/api/v1/auth/me", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/me"), {
         headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
       if (res.ok) {
         const remoteUser = await res.json();

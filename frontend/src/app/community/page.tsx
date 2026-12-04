@@ -22,7 +22,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
-import { fetchWithAuth } from "@/lib/api";
+import { fetchWithAuth, resolveApiUrl } from "@/lib/api";
 import { CommunityImage, CommunityPost } from "@/types";
 import { formatDateVi } from "@/lib/utils";
 
@@ -225,7 +225,7 @@ export default function CommunityPage() {
         const formData = new FormData();
         formData.append("file", file);
 
-        const res = await fetch("/api/v1/community/media/upload", {
+        const res = await fetch(resolveApiUrl("/api/v1/community/media/upload"), {
           method: "POST",
           headers,
           body: formData,

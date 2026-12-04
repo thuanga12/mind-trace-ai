@@ -25,7 +25,7 @@ import {
 import { formatDateVi } from "@/lib/utils";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
-import { fetchWithAuth } from "@/lib/api";
+import { fetchWithAuth, resolveApiUrl } from "@/lib/api";
 import { Dass21CalmExperience } from "@/components/screening/Dass21CalmExperience";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -181,7 +181,7 @@ export default function ScreeningPage() {
     async function loadCatalog() {
       setIsLoadingCatalog(true);
       try {
-        const res = await fetch("/api/v1/questionnaires");
+        const res = await fetch(resolveApiUrl("/api/v1/questionnaires"));
         if (res.ok && active) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
@@ -204,7 +204,7 @@ export default function ScreeningPage() {
   const fetchQuestionnaireDef = useCallback(async (code: string): Promise<QuestionnaireDef | null> => {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/v1/questionnaires/${code}`);
+      const res = await fetch(resolveApiUrl(`/api/v1/questionnaires/${code}`));
       if (res.ok) {
         const def: QuestionnaireDef = await res.json();
         setIsUsingApi(true);

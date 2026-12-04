@@ -1,0 +1,70 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mind-trace-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "containers": [
+    {
+      "class_name": "MindTraceBackendContainer",
+      "image": "../../backend/Dockerfile",
+      "max_instances": 3,
+      "instance_type": "basic"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MIND_TRACE_BACKEND",
+        "class_name": "MindTraceBackendContainer"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MindTraceBackendContainer"]
+    }
+  ],
+  "vars": {
+    "DATABASE_BACKEND": "postgresql",
+    "AI_PROVIDER": "gemini",
+    "GEMINI_ENABLED": "true",
+    "GEMINI_D04_APPROVED": "true",
+    "IMAGE_STORAGE": "cloudinary",
+    "SKIP_STARTUP_DDL": "true",
+    "PAYMENTS_ENABLED": "false",
+    "PAYMENT_SIMULATION_ENABLED": "false",
+    "BACKEND_CORS_ORIGINS": "[\"https://mind-trace-web-staging.workers.dev\"]"
+  },
+  "env": {
+    "staging": {
+      "name": "mind-trace-api-staging",
+      "vars": {
+        "DATABASE_BACKEND": "postgresql",
+        "AI_PROVIDER": "gemini",
+        "GEMINI_ENABLED": "true",
+        "GEMINI_D04_APPROVED": "true",
+        "IMAGE_STORAGE": "cloudinary",
+        "SKIP_STARTUP_DDL": "true",
+        "PAYMENTS_ENABLED": "false",
+        "PAYMENT_SIMULATION_ENABLED": "false",
+        "BACKEND_CORS_ORIGINS": "[\"https://mind-trace-web-staging.workers.dev\"]"
+      }
+    },
+    "production": {
+      "name": "mind-trace-api",
+      "vars": {
+        "DATABASE_BACKEND": "postgresql",
+        "AI_PROVIDER": "gemini",
+        "GEMINI_ENABLED": "true",
+        "GEMINI_D04_APPROVED": "true",
+        "IMAGE_STORAGE": "cloudinary",
+        "SKIP_STARTUP_DDL": "true",
+        "PAYMENTS_ENABLED": "false",
+        "PAYMENT_SIMULATION_ENABLED": "false",
+        "BACKEND_CORS_ORIGINS": "[\"https://mind-trace-web.workers.dev\"]"
+      }
+    }
+  }
+}
