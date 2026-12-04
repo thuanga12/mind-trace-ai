@@ -21,6 +21,9 @@ from app.schemas.schemas import (
     CommunityModerationDecision,
     AdminProviderModerationIn,
     ProviderReportResolveIn,
+    ProfessionalAppointmentStatusUpdate,
+    ProfessionalScheduleSlotCreate,
+    ProfessionalScheduleSlotDelete,
 )
 
 router = APIRouter(prefix="/admin", tags=["Admin Portal"])
@@ -1073,31 +1076,52 @@ async def resolve_provider_report_admin(
 async def list_appointments_admin(
     status: Optional[str] = None,
     service_category: Optional[str] = None,
+    professional_id: Optional[str] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     current_admin: MongoUser = Depends(require_admin),
 ):
-    """View appointment booking logs across all users (preserving legacy vs Tarot/Numerology separation)."""
+    """View appointment booking logs across all users with real user & Reader names."""
     mongo_db = MongoDBManager.get_db()
 
-    query = {}
+    query: dict = {}
     if status and status.strip() and status != "ALL":
         query["status"] = status.strip()
     if service_category and service_category.strip() and service_category != "ALL":
         query["service_category"] = service_category.strip()
+    if professional_id and professional_id.strip() and professional_id != "ALL":
+        query["professional_id"] = professional_id.strip()
 
     total = await mongo_db.appointments.count_documents(query)
     cursor = mongo_db.appointments.find(query).sort("created_at", -1).skip(skip).limit(limit)
     docs = await cursor.to_list(length=limit)
 
+    # Batch-resolve user & professional names (zero N+1)
+    uids = list({str(d.get("user_id", "")) for d in docs if d.get("user_id")})
+    pids = list({str(d.get("professional_id", "")) for d in docs if d.get("professional_id")})
+    user_map = {}
+    pro_map = {}
+    if uids:
+        u_docs = await mongo_db.users.find({"_id": {"$in": uids}}).to_list(length=200)
+        user_map = {str(u["_id"]): u for u in u_docs}
+    if pids:
+        p_docs = await mongo_db.professionals.find({"_id": {"$in": pids}}).to_list(length=200)
+        pro_map = {str(p.get("id") or p.get("_id")): p for p in p_docs}
+
     items = []
     for d in docs:
+        uid = str(d.get("user_id", ""))
+        pid = str(d.get("professional_id", ""))
+        u_doc = user_map.get(uid)
+        p_doc = pro_map.get(pid)
         items.append({
             "id": _extract_id(d),
-            "user_id": str(d.get("user_id", "")),
-            "user_name": d.get("user_name") or d.get("user_email") or "",
-            "professional_id": d.get("professional_id"),
-            "professional_name": d.get("professional_name") or "",
+            "user_id": uid,
+            "user_name": (u_doc.get("full_name") if u_doc else None) or d.get("user_name") or "Khách hàng",
+            "user_email": (u_doc.get("email") if u_doc else None) or d.get("user_email") or "",
+            "professional_id": pid,
+            "professional_name": (p_doc.get("full_name") if p_doc else None) or d.get("professional_name") or pid,
+            "provider_type": (p_doc.get("provider_type") if p_doc else None) or "BOTH",
             "scheduled_time": d.get("scheduled_time"),
             "format": d.get("format", "online"),
             "service_category": d.get("service_category", "TAROT_NUMEROLOGY"),
@@ -1109,6 +1133,195 @@ async def list_appointments_admin(
         })
 
     return {"items": items, "total": total}
+
+
+@router.patch("/appointments/{appointment_id}/status")
+async def update_appointment_status_admin(
+    appointment_id: str,
+    body: ProfessionalAppointmentStatusUpdate,
+    request: Request = None,
+    current_admin: MongoUser = Depends(require_admin),
+):
+    """Admin updates an appointment status (confirmed/completed/cancelled/rejected) with audit log."""
+    mongo_db = MongoDBManager.get_db()
+    conds = [{"_id": appointment_id}]
+    if ObjectId.is_valid(appointment_id):
+        conds.append({"_id": ObjectId(appointment_id)})
+    apt = await mongo_db.appointments.find_one({"$or": conds})
+    if not apt:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lịch hẹn.")
+
+    now = datetime.utcnow()
+    updates = {"status": body.status, "updated_at": now}
+    if body.reason:
+        updates["status_reason"] = body.reason.strip()
+    await mongo_db.appointments.update_one({"_id": apt["_id"]}, {"$set": updates})
+
+    await record_audit_log(
+        db=mongo_db,
+        admin_id=current_admin.id,
+        admin_email=current_admin.email,
+        action="ADMIN_UPDATE_APPOINTMENT_STATUS",
+        target_type="appointment",
+        target_id=str(apt["_id"]),
+        reason=body.reason or f"Admin cập nhật trạng thái lịch hẹn sang {body.status}",
+        metadata={"previous_status": apt.get("status"), "new_status": body.status},
+        ip_address=_get_client_ip(request) if request else None,
+    )
+
+    try:
+        label_map = {
+            "confirmed": "đã được xác nhận",
+            "completed": "đã hoàn tất",
+            "cancelled": "đã bị hủy bởi Quản trị viên",
+            "rejected": "đã bị từ chối bởi Quản trị viên",
+        }
+        await create_user_notification(
+            db=mongo_db,
+            user_id=str(apt.get("user_id", "")),
+            title=f"Cập nhật lịch hẹn: {label_map.get(body.status, body.status)}",
+            message=f"Lịch hẹn vào {apt.get('scheduled_time')} {label_map.get(body.status, body.status)}."
+            + (f" Ghi chú: {body.reason}" if body.reason else ""),
+            notification_type="appointment",
+            link="/appointments",
+        )
+    except Exception:
+        pass
+
+    return {"message": "Đã cập nhật trạng thái lịch hẹn thành công.", "appointment_id": str(apt["_id"]), "status": body.status}
+
+
+@router.get("/professionals/schedules")
+async def list_provider_schedules_admin(
+    current_admin: MongoUser = Depends(require_admin),
+):
+    """Retrieve all Readers' registered working time slots, booked slots, and days off."""
+    mongo_db = MongoDBManager.get_db()
+    pros = await mongo_db.professionals.find({}).sort("id", 1).to_list(length=200)
+    active_apts = await mongo_db.appointments.find({"status": {"$in": ["confirmed", "pending"]}}).to_list(length=500)
+    all_apts = await mongo_db.appointments.find({}).to_list(length=1000)
+
+    booked_map: dict[str, set[str]] = {}
+    for a in active_apts:
+        pid = str(a.get("professional_id") or "")
+        slot = a.get("scheduled_time")
+        if pid and slot:
+            booked_map.setdefault(pid, set()).add(slot)
+
+    total_count_map: dict[str, int] = {}
+    for a in all_apts:
+        pid = str(a.get("professional_id") or "")
+        if pid:
+            total_count_map[pid] = total_count_map.get(pid, 0) + 1
+
+    out = []
+    for p in pros:
+        pid = str(p.get("id") or _extract_id(p))
+        all_slots = list(p.get("available_slots") or [])
+        booked = sorted(booked_map.get(pid, set()))
+        free = [s for s in all_slots if s not in booked_map.get(pid, set())]
+        out.append({
+            "id": pid,
+            "full_name": p.get("full_name") or "Reader",
+            "title": p.get("title") or "",
+            "provider_type": p.get("provider_type") or "BOTH",
+            "moderation_status": p.get("moderation_status") or ("approved" if p.get("is_verified") else "pending"),
+            "is_verified": bool(p.get("is_verified", False)),
+            "is_hidden": bool(p.get("is_hidden", False)),
+            "session_duration_minutes": int(p.get("session_duration_minutes") or 45),
+            "available_slots": all_slots,
+            "booked_slots": booked,
+            "free_slots": free,
+            "days_off": list(p.get("days_off") or []),
+            "total_appointments": total_count_map.get(pid, 0),
+        })
+    return out
+
+
+@router.post("/professionals/{pro_id}/slots")
+async def add_provider_slot_admin(
+    pro_id: str,
+    body: ProfessionalScheduleSlotCreate,
+    request: Request = None,
+    current_admin: MongoUser = Depends(require_admin),
+):
+    """Admin adds a registered working time slot for a Reader."""
+    mongo_db = MongoDBManager.get_db()
+    pro = await mongo_db.professionals.find_one({"$or": [{"id": pro_id}, {"_id": pro_id}]})
+    if not pro:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ Reader.")
+
+    slot_clean = body.slot.strip()
+    slots = list(pro.get("available_slots") or [])
+    if slot_clean in slots:
+        raise HTTPException(status_code=400, detail=f"Khung giờ '{slot_clean}' đã tồn tại.")
+
+    slots.append(slot_clean)
+    await mongo_db.professionals.update_one(
+        {"_id": pro["_id"]},
+        {"$set": {"available_slots": slots, "updated_at": datetime.utcnow()}},
+    )
+    await record_audit_log(
+        db=mongo_db,
+        admin_id=current_admin.id,
+        admin_email=current_admin.email,
+        action="ADMIN_ADD_PROVIDER_SLOT",
+        target_type="professional",
+        target_id=str(pro.get("id") or pro["_id"]),
+        reason=f"Admin thêm khung giờ '{slot_clean}'",
+        metadata={"slot": slot_clean},
+        ip_address=_get_client_ip(request) if request else None,
+    )
+    return {"message": "Đã thêm khung giờ thành công.", "available_slots": slots}
+
+
+@router.delete("/professionals/{pro_id}/slots")
+async def delete_provider_slot_admin(
+    pro_id: str,
+    body: ProfessionalScheduleSlotDelete,
+    request: Request = None,
+    current_admin: MongoUser = Depends(require_admin),
+):
+    """Admin removes a Reader's working time slot (blocked if an active booking exists on that slot)."""
+    mongo_db = MongoDBManager.get_db()
+    pro = await mongo_db.professionals.find_one({"$or": [{"id": pro_id}, {"_id": pro_id}]})
+    if not pro:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ Reader.")
+
+    slot_clean = body.slot.strip()
+    slots = list(pro.get("available_slots") or [])
+    if slot_clean not in slots:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy khung giờ '{slot_clean}'.")
+
+    pid = str(pro.get("id") or pro["_id"])
+    active = await mongo_db.appointments.find_one({
+        "professional_id": pid,
+        "scheduled_time": slot_clean,
+        "status": {"$in": ["confirmed", "pending"]},
+    })
+    if active:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Không thể xóa khung giờ '{slot_clean}' vì đang có lịch hẹn hoạt động. Hãy hủy lịch hẹn trước.",
+        )
+
+    slots.remove(slot_clean)
+    await mongo_db.professionals.update_one(
+        {"_id": pro["_id"]},
+        {"$set": {"available_slots": slots, "updated_at": datetime.utcnow()}},
+    )
+    await record_audit_log(
+        db=mongo_db,
+        admin_id=current_admin.id,
+        admin_email=current_admin.email,
+        action="ADMIN_DELETE_PROVIDER_SLOT",
+        target_type="professional",
+        target_id=pid,
+        reason=f"Admin xóa khung giờ '{slot_clean}'",
+        metadata={"slot": slot_clean},
+        ip_address=_get_client_ip(request) if request else None,
+    )
+    return {"message": "Đã xóa khung giờ thành công.", "available_slots": slots}
 
 
 # ============================================================

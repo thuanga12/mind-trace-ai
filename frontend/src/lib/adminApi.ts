@@ -137,6 +137,22 @@ export interface AdminProfessional {
   is_demonstration_data?: boolean;
 }
 
+export interface AdminProviderSchedule {
+  id: string;
+  full_name: string;
+  title: string;
+  provider_type: string;
+  moderation_status: string;
+  is_verified: boolean;
+  is_hidden: boolean;
+  session_duration_minutes: number;
+  available_slots: string[];
+  booked_slots: string[];
+  free_slots: string[];
+  days_off: string[];
+  total_appointments: number;
+}
+
 export interface AdminProviderReport {
   id: string;
   provider_id: string;
@@ -381,11 +397,63 @@ export const adminApi = {
     return res.json();
   },
 
-  async getAppointments(status?: string): Promise<{ items: any[]; total: number }> {
+  async getAppointments(
+    status?: string,
+    professionalId?: string,
+    serviceCategory?: string
+  ): Promise<{ items: any[]; total: number }> {
     const sp = new URLSearchParams();
-    if (status) sp.set("status", status);
+    if (status && status !== "ALL") sp.set("status", status);
+    if (professionalId && professionalId !== "ALL") sp.set("professional_id", professionalId);
+    if (serviceCategory && serviceCategory !== "ALL") sp.set("service_category", serviceCategory);
     const res = await fetchWithAuth(`/api/v1/admin/appointments?${sp.toString()}`);
     if (!res.ok) throw new Error("Không thể tải danh sách lịch hẹn.");
+    return res.json();
+  },
+
+  async updateAppointmentStatus(
+    appointmentId: string,
+    status: "confirmed" | "completed" | "cancelled" | "rejected",
+    reason?: string
+  ): Promise<{ message: string; appointment_id: string; status: string }> {
+    const res = await fetchWithAuth(`/api/v1/admin/appointments/${encodeURIComponent(appointmentId)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Không thể cập nhật trạng thái lịch hẹn.");
+    }
+    return res.json();
+  },
+
+  async getProviderSchedules(): Promise<AdminProviderSchedule[]> {
+    const res = await fetchWithAuth("/api/v1/admin/professionals/schedules");
+    if (!res.ok) throw new Error("Không thể tải lịch làm việc của các Reader.");
+    return res.json();
+  },
+
+  async addProviderSlot(proId: string, slot: string): Promise<{ message: string; available_slots: string[] }> {
+    const res = await fetchWithAuth(`/api/v1/admin/professionals/${encodeURIComponent(proId)}/slots`, {
+      method: "POST",
+      body: JSON.stringify({ slot }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Không thể thêm khung giờ.");
+    }
+    return res.json();
+  },
+
+  async deleteProviderSlot(proId: string, slot: string): Promise<{ message: string; available_slots: string[] }> {
+    const res = await fetchWithAuth(`/api/v1/admin/professionals/${encodeURIComponent(proId)}/slots`, {
+      method: "DELETE",
+      body: JSON.stringify({ slot }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Không thể xóa khung giờ.");
+    }
     return res.json();
   },
 
