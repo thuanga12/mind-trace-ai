@@ -5,10 +5,10 @@
 
 services:
   - type: web
-    name: mind-trace-ai-api
+    name: mind-trace-ai-api-us
     runtime: python
     plan: free
-    region: singapore
+    region: oregon # US West: required so Google Gemini API does not return 400 FAILED_PRECONDITION on Render Singapore IPs
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
