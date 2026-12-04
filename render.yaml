@@ -1,0 +1,58 @@
+# Render Blueprint — Mind Trace AI Backend (Free Native Python Runtime)
+# Docs: https://render.com/docs/blueprint-spec
+# Note: Keeps existing Neon PostgreSQL Singapore database (no Render DB created).
+# Keeps backend/Dockerfile intact for future Azure Container Apps migration.
+
+services:
+  - type: web
+    name: mind-trace-ai-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ENV
+        value: staging
+      - key: DATABASE_BACKEND
+        value: postgresql
+      - key: SKIP_STARTUP_DDL
+        value: "true"
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: AI_MODEL_NAME
+        value: gemini-2.5-flash
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: "25"
+      - key: CLOUDINARY_FOLDER
+        value: mind-trace-ai/community
+      - key: PAYMENTS_ENABLED
+        value: "false"
+      - key: PAYMENT_SIMULATION_ENABLED
+        value: "false"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "180"
+      - key: AUTH_RATE_LIMIT_PER_MINUTE
+        value: "25"
+      # --- Secrets & Origins (set manually in Render Dashboard; NEVER commit values) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: BACKEND_CORS_ORIGINS
+        sync: false

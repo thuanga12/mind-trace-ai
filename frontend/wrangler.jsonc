@@ -8,19 +8,19 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "NEXT_PUBLIC_API_URL": "https://mind-trace-api-staging.workers.dev"
+    "NEXT_PUBLIC_API_URL": "https://mind-trace-ai-api.onrender.com"
   },
   "env": {
     "staging": {
       "name": "mind-trace-web-staging",
       "vars": {
-        "NEXT_PUBLIC_API_URL": "https://mind-trace-api-staging.workers.dev"
+        "NEXT_PUBLIC_API_URL": "https://mind-trace-ai-api.onrender.com"
       }
     },
     "production": {
       "name": "mind-trace-web",
       "vars": {
-        "NEXT_PUBLIC_API_URL": "https://mind-trace-api.workers.dev"
+        "NEXT_PUBLIC_API_URL": "https://mind-trace-ai-api.onrender.com"
       }
     }
   }

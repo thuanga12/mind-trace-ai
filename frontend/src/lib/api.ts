@@ -41,13 +41,49 @@ export function resolveApiUrl(url: string): string {
   return url;
 }
 
+const SLOW_REQUEST_THRESHOLD_MS = 3500;
+let slowListeners = new Set<(isWakingUp: boolean) => void>();
+let activeSlowCount = 0;
+
+export function subscribeSlowBackend(listener: (isWakingUp: boolean) => void): () => void {
+  slowListeners.add(listener);
+  listener(activeSlowCount > 0);
+  return () => {
+    slowListeners.delete(listener);
+  };
+}
+
+function notifySlowListeners() {
+  const waking = activeSlowCount > 0;
+  slowListeners.forEach((fn) => fn(waking));
+}
+
 export async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
   const headers = getAuthHeaders(options.headers);
-  return fetch(resolveApiUrl(url), {
-    ...options,
-    headers,
-    credentials: "include", // send cookies alongside
-  });
+  let markedSlow = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  if (typeof window !== "undefined") {
+    timer = setTimeout(() => {
+      markedSlow = true;
+      activeSlowCount += 1;
+      notifySlowListeners();
+    }, SLOW_REQUEST_THRESHOLD_MS);
+  }
+
+  try {
+    return await fetch(resolveApiUrl(url), {
+      ...options,
+      headers,
+      credentials: "include", // send cookies alongside
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (markedSlow) {
+      activeSlowCount = Math.max(0, activeSlowCount - 1);
+      notifySlowListeners();
+    }
+  }
 }
 
 export const notificationApi = {

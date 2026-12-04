@@ -1,6 +1,8 @@
+import json
 import os
 from pathlib import Path
-from typing import List
+from typing import List, Union
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Automatically detect .env location (root or backend/.env)
@@ -43,13 +45,32 @@ class Settings(BaseSettings):
     MONGODB_URI: str = ""
     MONGODB_DB_NAME: str = "mind_trace_ai"
 
-    # CORS
+    # CORS (accepts either JSON list or comma-separated string in Render/Cloudflare env vars)
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ]
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, list):
+            return [str(o).strip().rstrip("/") for o in v if str(o).strip()]
+        if isinstance(v, str):
+            raw = v.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return [str(o).strip().rstrip("/") for o in parsed if str(o).strip()]
+                except json.JSONDecodeError:
+                    pass
+            return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+        return []
 
     # AI Service Settings (Backend-only secrets, NEVER expose to frontend)
     AI_PROVIDER: str = "mock"  # "mock", "gemini", "openai"

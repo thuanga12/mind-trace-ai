@@ -4,6 +4,7 @@ from pymongo.errors import DuplicateKeyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.deps import get_current_user, get_db, is_pg_backend, is_user_vip_active, MongoUser
 from app.core.mongodb import MongoDBManager
 from app.core.security import verify_password, get_password_hash, create_access_token
@@ -133,12 +134,13 @@ async def login(response: Response, login_data: UserLogin, db: Session = Depends
                 detail="Tài khoản này đã bị khóa.",
             )
         token = create_access_token(subject=pg_user.id, role=pg_user.role)
+        is_https_env = settings.ENV.lower() in ("staging", "production")
         response.set_cookie(
             key="access_token",
             value=f"Bearer {token}",
             httponly=True,
-            secure=False,
-            samesite="lax",
+            secure=is_https_env,
+            samesite="none" if is_https_env else "lax",
             max_age=60 * 60 * 24 * 7,
         )
         active_vip = is_user_vip_active(bool(pg_user.is_vip), pg_user.vip_expires_at)
@@ -234,7 +236,12 @@ async def login(response: Response, login_data: UserLogin, db: Session = Depends
 
 @router.post("/logout")
 def logout(response: Response):
-    response.delete_cookie(key="access_token")
+    is_https_env = settings.ENV.lower() in ("staging", "production")
+    response.delete_cookie(
+        key="access_token",
+        secure=is_https_env,
+        samesite="none" if is_https_env else "lax",
+    )
     return {"message": "Đăng xuất thành công."}
 
 
