@@ -201,6 +201,22 @@ async def update_my_profile(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Không tìm thấy hồ sơ sau khi cập nhật.",
             )
+
+        # Keep linked Professional / Reader card in sync when a PROFESSIONAL edits /profile
+        if str(updated_user.role or "").upper() == "PROFESSIONAL":
+            pro_sync: dict = {}
+            if "full_name" in fields_set and full_name_val is not None:
+                pro_sync["full_name"] = full_name_val
+            if profile_in.remove_avatar or "avatar_url" in fields_set:
+                pro_sync["avatar_url"] = updated_user.avatar_url or ""
+            if pro_sync:
+                pro_sync["updated_at"] = datetime.utcnow()
+                mongo_db = MongoDBManager.get_db()
+                await mongo_db.professionals.update_one(
+                    {"user_id": current_user.id},
+                    {"$set": pro_sync},
+                )
+
         return _format_profile_out(PGUserRepository.to_profile_dict(updated_user))
 
     mongo_db = MongoDBManager.get_db()
@@ -250,6 +266,12 @@ async def remove_my_avatar(
     """Remove authenticated user's avatar."""
     if is_pg_backend():
         PGUserRepository.remove_avatar(db, current_user.id)
+        if str(current_user.role or "").upper() == "PROFESSIONAL":
+            mongo_db = MongoDBManager.get_db()
+            await mongo_db.professionals.update_one(
+                {"user_id": current_user.id},
+                {"$set": {"avatar_url": "", "updated_at": datetime.utcnow()}},
+            )
         return AvatarUploadResponse(avatar_url=None, message="Đã xóa ảnh đại diện thành công.")
 
     mongo_db = MongoDBManager.get_db()
