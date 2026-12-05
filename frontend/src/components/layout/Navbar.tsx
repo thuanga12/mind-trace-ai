@@ -181,7 +181,7 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
   return (
     <>
       <header
-        className={`sticky top-0 z-30 h-16 backdrop-blur-md border-b px-4 lg:px-8 flex items-center justify-between transition-colors duration-200 motion-reduce:transition-none ${isLight
+        className={`sticky top-0 z-30 h-14 sm:h-16 backdrop-blur-md border-b px-3 sm:px-4 lg:px-8 flex items-center justify-between gap-2 transition-colors duration-200 motion-reduce:transition-none ${isLight
           ? "bg-[#FFFFFF]/90 border-[#DCE7E1] text-[#2F3532]"
           : "bg-[#090813]/90 border-[#302848] text-[#F7F5FF]"
           }`}
@@ -206,7 +206,7 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
             </Link>
             <span className={`text-xs hidden sm:inline ${isLight ? "text-[#A0ABA4]" : "text-[#716A8E]"}`}>/</span>
             <span
-              className={`text-sm font-semibold truncate max-w-[160px] sm:max-w-[220px] lg:max-w-none ${isLight ? "text-[#2F3532]" : "text-[#EDF5F2]"
+              className={`text-sm font-semibold truncate max-w-[125px] sm:max-w-[220px] lg:max-w-none ${isLight ? "text-[#2F3532]" : "text-[#EDF5F2]"
                 }`}
             >
               {getBreadcrumbTitle()}
@@ -292,7 +292,7 @@ export function Navbar({ onToggleMobileMenu }: NavbarProps) {
 
             {showNotifications && (
               <div
-                className={`absolute right-0 mt-2 w-80 sm:w-96 border rounded-2xl shadow-xl p-3 z-50 ${isLight ? "bg-[#FFFFFF] border-[#DCE7E1]" : "bg-[#171329] border-[#302848] shadow-card"
+                className={`absolute right-[-44px] sm:right-0 mt-2 w-[calc(100vw-24px)] max-w-[360px] sm:w-96 border rounded-2xl shadow-xl p-3 z-50 ${isLight ? "bg-[#FFFFFF] border-[#DCE7E1]" : "bg-[#171329] border-[#302848] shadow-card"
                   }`}
               >
                 <div

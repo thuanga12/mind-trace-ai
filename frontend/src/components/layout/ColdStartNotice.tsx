@@ -21,7 +21,7 @@ export function ColdStartNotice() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl border border-[#2D6A5B]/25 bg-[#FBF9F4]/95 dark:bg-[#161B1A]/95 px-4 py-3 shadow-lg backdrop-blur-md text-sm text-[#2F3532] dark:text-[#EEF3F0]"
+      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:bottom-4 sm:right-4 z-30 sm:max-w-sm rounded-2xl border border-[#2D6A5B]/25 bg-[#FBF9F4]/95 dark:bg-[#161B1A]/95 px-4 py-3 shadow-lg backdrop-blur-md text-sm text-[#2F3532] dark:text-[#EEF3F0]"
     >
       <div className="flex items-start gap-3">
         <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-[#2D6A5B] dark:text-[#7EC4B2]" />
