@@ -33,6 +33,9 @@ from app.api.v1.consultation_chat import router as consultation_chat_router
 from app.api.v1.social_messenger import router as social_messenger_router
 from app.api.v1.consents import router as consents_router
 from app.api.v1.wellness import router as wellness_router
+from app.api.v1.news import router as news_router
+from app.api.v1.reader_applications import router as reader_applications_router
+from app.api.v1.consultation_chat_extensions import router as consultation_chat_ext_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -134,6 +137,9 @@ app.include_router(consultation_chat_router, prefix=settings.API_V1_STR)
 app.include_router(social_messenger_router, prefix=settings.API_V1_STR)
 app.include_router(consents_router, prefix=settings.API_V1_STR)
 app.include_router(wellness_router, prefix=settings.API_V1_STR)
+app.include_router(news_router, prefix=settings.API_V1_STR)
+app.include_router(reader_applications_router, prefix=settings.API_V1_STR)
+app.include_router(consultation_chat_ext_router, prefix=settings.API_V1_STR)
 
 
 @app.get("/health")

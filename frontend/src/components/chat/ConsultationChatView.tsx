@@ -8,11 +8,9 @@ import {
   CalendarDays,
   ShieldCheck,
   Smile,
-  Paperclip,
   Send,
   CheckCheck,
   Check,
-  MoreVertical,
   Loader2,
   RefreshCw,
   AlertCircle,
@@ -21,9 +19,16 @@ import {
   ArrowRight,
   ArrowLeft,
   X,
+  ImagePlus,
+  Heart,
+  Layers,
+  Compass,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
-import { fetchWithAuth } from "@/lib/api";
+import { fetchWithAuth, resolveApiUrl } from "@/lib/api";
 import { useAuth } from "@/features/auth/AuthContext";
+import { TarotCardSvg } from "@/components/chat/TarotCardSvg";
 
 interface LinkedAppointmentSummary {
   id: string;
@@ -52,16 +57,58 @@ interface ChatRoom {
   unread_count: number;
 }
 
+interface AttachmentItem {
+  id: string;
+  mime_type: string;
+  file_size: number;
+  width?: number | null;
+  height?: number | null;
+  thumbnail_url?: string | null;
+  full_url?: string | null;
+  localPreview?: string;
+}
+
+interface TarotSpreadCardItem {
+  position_index: number;
+  position_label: string;
+  card_code: string;
+  name: string;
+  name_vi: string;
+  arcana_type: string;
+  suit?: string | null;
+  rank_label: string;
+  is_reversed: boolean;
+  active_meaning: string;
+  keywords: string[];
+}
+
+interface TarotSpreadData {
+  id: string;
+  title: string;
+  question?: string | null;
+  positions: string[];
+  allow_user_draw: boolean;
+  status: string;
+  interpretation?: string | null;
+  cards: TarotSpreadCardItem[];
+}
+
 interface ChatMessage {
   id: string;
   conversation_id: string;
-  appointment_id?: string | null;
   sender_id: string;
   sender_role: string;
   sender_name: string;
   content: string;
+  message_type: "TEXT" | "IMAGE" | "TAROT_SPREAD" | "NUMEROLOGY_REPORT" | "SYSTEM_EVENT";
+  metadata?: any;
+  attachments?: AttachmentItem[];
+  heart_count: number;
+  user_reacted: boolean;
   is_read: boolean;
+  status?: "SENDING" | "SENT" | "SEEN" | "FAILED";
   created_at: string;
+  _retryPayload?: { content: string; attachment_ids: string[] };
 }
 
 interface ConsultationChatViewProps {
@@ -69,6 +116,8 @@ interface ConsultationChatViewProps {
 }
 
 const QUICK_EMOJIS = ["😊", "🙏", "💛", "🌿", "✨", "😌", "👍", "🤝", "🌙", "💬", "❤️", "🌈"];
+const MAX_CHAT_IMAGES = 5;
+const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
   const { user } = useAuth();
@@ -79,6 +128,7 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(initialConversationParam);
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(Boolean(initialConversationParam));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pendingSpreads, setPendingSpreads] = useState<TarotSpreadData[]>([]);
   const [inputText, setInputText] = useState("");
 
   const [isLoadingRooms, setIsLoadingRooms] = useState(true);
@@ -86,14 +136,36 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [infoToast, setInfoToast] = useState<string | null>(null);
+
+  // Draft images (up to 5)
+  const [draftAttachments, setDraftAttachments] = useState<AttachmentItem[]>([]);
+  const [isUploadingImg, setIsUploadingImg] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   // Interactive UI panels
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showAppointmentsPanel, setShowAppointmentsPanel] = useState(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showTarotModal, setShowTarotModal] = useState(false);
+  const [showNumerologyModal, setShowNumerologyModal] = useState(false);
+  const [isDrawingSpreadId, setIsDrawingSpreadId] = useState<string | null>(null);
+  const [editingInterpSpreadId, setEditingInterpSpreadId] = useState<string | null>(null);
+  const [interpText, setInterpText] = useState("");
+
+  // Tarot form state
+  const [spreadType, setSpreadType] = useState<"ONE_CARD" | "THREE_CARD" | "FIVE_CARD" | "CUSTOM">("THREE_CARD");
+  const [tarotQuestion, setTarotQuestion] = useState("");
+  const [customPositionsText, setCustomPositionsText] = useState("Hiện tại, Thử thách, Gợi mở");
+  const [allowUserDraw, setAllowUserDraw] = useState(true);
+
+  // Numerology form state
+  const [numFullName, setNumFullName] = useState("");
+  const [numBirthDate, setNumBirthDate] = useState("");
+  const [numConsent, setNumConsent] = useState(false);
+  const [numInterp, setNumInterp] = useState("");
+  const [isSubmittingTool, setIsSubmittingTool] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastAckedIdRef = useRef<string | null>(null);
 
   const fetchRooms = useCallback(
     async (silent = false) => {
@@ -119,10 +191,8 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
           }
           return data.length > 0 ? data[0].conversation_id : null;
         });
-      } catch (err: unknown) {
-        if (!silent) {
-          setErrorMsg(err instanceof Error ? err.message : "Lỗi tải danh sách tin nhắn.");
-        }
+      } catch (err: any) {
+        if (!silent) setErrorMsg(err.message || "Lỗi kết nối máy chủ.");
       } finally {
         if (!silent) setIsLoadingRooms(false);
       }
@@ -130,23 +200,18 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
     [initialConversationParam]
   );
 
-  const fetchMessages = useCallback(async (conversationId: string, silent = false) => {
+  const fetchTimeline = useCallback(async (convId: string, silent = false) => {
     if (!silent) setIsLoadingMessages(true);
     try {
-      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${conversationId}/messages`);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Không thể tải lịch sử tin nhắn.");
-      }
-      const data = (await res.json()) as ChatMessage[];
-      setMessages(data);
-      setRooms((prev) =>
-        prev.map((r) => (r.conversation_id === conversationId ? { ...r, unread_count: 0 } : r))
-      );
-    } catch (err: unknown) {
-      if (!silent) {
-        setSendError(err instanceof Error ? err.message : "Không thể tải tin nhắn.");
-      }
+      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${convId}/timeline?limit=60`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setMessages((prev) => {
+        const failedOrSending = prev.filter((m) => m.status === "SENDING" || m.status === "FAILED");
+        const serverMsgs: ChatMessage[] = data.messages || [];
+        return [...serverMsgs, ...failedOrSending];
+      });
+      setPendingSpreads(data.pending_spreads || []);
     } finally {
       if (!silent) setIsLoadingMessages(false);
     }
@@ -157,443 +222,774 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
   }, [fetchRooms]);
 
   useEffect(() => {
-    if (!selectedConvId) {
-      setMessages([]);
-      return;
-    }
-    void fetchMessages(selectedConvId, false);
+    if (!selectedConvId) return;
+    lastAckedIdRef.current = null;
+    void fetchTimeline(selectedConvId, false);
+  }, [selectedConvId, fetchTimeline]);
 
+  // Guarded 6s realtime sync polling (pauses when tab hidden, prevents overlapping calls)
+  useEffect(() => {
     let inFlight = false;
-    const timer = setInterval(async () => {
-      if (inFlight || (typeof document !== "undefined" && document.visibilityState !== "visible")) {
-        return;
-      }
+    const interval = setInterval(async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (inFlight) return;
       inFlight = true;
       try {
-        await Promise.all([
-          fetchMessages(selectedConvId, true),
-          fetchRooms(true),
-        ]);
+        await fetchRooms(true);
+        if (selectedConvId) {
+          await fetchTimeline(selectedConvId, true);
+        }
       } finally {
         inFlight = false;
       }
     }, 6000);
+    return () => clearInterval(interval);
+  }, [selectedConvId, fetchRooms, fetchTimeline]);
 
-    return () => clearInterval(timer);
-  }, [selectedConvId, fetchMessages, fetchRooms]);
-
+  // Explicit Read Receipt acknowledgement via IntersectionObserver ONLY when tab is active
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, selectedConvId]);
+    if (!selectedConvId || !user?.id || messages.length === 0) return;
+    const el = messagesEndRef.current;
+    if (!el) return;
 
-  const selectedRoom = rooms.find((r) => r.conversation_id === selectedConvId) || null;
+    const latestPeerMsg = [...messages]
+      .reverse()
+      .find((m) => m.sender_id !== user.id && m.status !== "SENDING" && m.status !== "FAILED");
+    if (!latestPeerMsg || latestPeerMsg.is_read || lastAckedIdRef.current === latestPeerMsg.id) return;
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedConvId || !inputText.trim() || isSending) return;
-    if (selectedRoom && !selectedRoom.can_send) return;
+    const sendReadAck = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (lastAckedIdRef.current === latestPeerMsg.id) return;
+      lastAckedIdRef.current = latestPeerMsg.id;
+      await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/read`, {
+        method: "POST",
+        body: JSON.stringify({ last_read_message_id: latestPeerMsg.id }),
+      }).catch(() => {});
+    };
 
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          void sendReadAck();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selectedConvId, user?.id, messages]);
+
+  const activeRoom = rooms.find((r) => r.conversation_id === selectedConvId) || null;
+
+  const handleUploadImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!selectedConvId || !e.target.files?.length) return;
+    const files = Array.from(e.target.files);
+    if (draftAttachments.length + files.length > MAX_CHAT_IMAGES) {
+      setSendError(`Tối đa ${MAX_CHAT_IMAGES} ảnh trong một tin nhắn.`);
+      return;
+    }
+    setIsUploadingImg(true);
+    setSendError(null);
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("mindtrace_token") : null;
+      const uploaded: AttachmentItem[] = [];
+      for (const file of files) {
+        if (file.size > MAX_CHAT_IMAGE_BYTES) {
+          throw new Error(`Ảnh "${file.name}" vượt quá giới hạn 5 MB.`);
+        }
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch(resolveApiUrl(`/api/v1/consultation-chat/rooms/${selectedConvId}/attachments`), {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: fd,
+          credentials: "include",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Tải ảnh thất bại.");
+        }
+        const att = (await res.json()) as AttachmentItem;
+        uploaded.push({ ...att, localPreview: URL.createObjectURL(file) });
+      }
+      setDraftAttachments((prev) => [...prev, ...uploaded]);
+    } catch (err: any) {
+      setSendError(err.message || "Lỗi tải ảnh.");
+    } finally {
+      setIsUploadingImg(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleRemoveDraftAttachment = async (attId: string) => {
+    if (!selectedConvId) return;
+    setDraftAttachments((prev) => prev.filter((a) => a.id !== attId));
+    await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/attachments/${attId}`, {
+      method: "DELETE",
+    }).catch(() => {});
+  };
+
+  const sendMessagePayload = async (content: string, attIds: string[], tempId?: string) => {
+    if (!selectedConvId || !user) return;
+    const optimisticId = tempId || `temp_${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: optimisticId,
+      conversation_id: selectedConvId,
+      sender_id: user.id,
+      sender_role: portal,
+      sender_name: user.fullName,
+      content,
+      message_type: attIds.length > 0 ? "IMAGE" : "TEXT",
+      attachments: draftAttachments,
+      heart_count: 0,
+      user_reacted: false,
+      is_read: false,
+      status: "SENDING",
+      created_at: new Date().toISOString(),
+      _retryPayload: { content, attachment_ids: attIds },
+    };
+
+    setMessages((prev) => [
+      ...prev.filter((m) => m.id !== optimisticId),
+      optimisticMsg,
+    ]);
     setIsSending(true);
     setSendError(null);
-    setShowEmojiPicker(false);
-    const contentToSend = inputText.trim();
 
     try {
-      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/messages`, {
+      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/messages-rich`, {
         method: "POST",
-        body: JSON.stringify({ content: contentToSend }),
+        body: JSON.stringify({ content, attachment_ids: attIds }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Không thể gửi tin nhắn.");
+        throw new Error(err.detail || "Gửi tin nhắn thất bại.");
       }
-      const sent = (await res.json()) as ChatMessage;
-      setMessages((prev) => [...prev, sent]);
-      setRooms((prev) => {
-        const updated = prev.map((r) =>
-          r.conversation_id === selectedConvId
-            ? { ...r, last_message: sent.content, last_message_at: sent.created_at }
-            : r
-        );
-        return [...updated].sort((a, b) =>
-          String(b.last_message_at || "").localeCompare(String(a.last_message_at || ""))
-        );
-      });
-      setInputText("");
-    } catch (err: unknown) {
-      setSendError(err instanceof Error ? err.message : "Lỗi kết nối khi gửi tin nhắn.");
+      const created = (await res.json()) as ChatMessage;
+      setMessages((prev) => prev.map((m) => (m.id === optimisticId ? created : m)));
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    } catch (err: any) {
+      setSendError(err.message || "Gửi thất bại.");
+      setMessages((prev) =>
+        prev.map((m) => (m.id === optimisticId ? { ...m, status: "FAILED" } : m))
+      );
     } finally {
       setIsSending(false);
     }
   };
 
-  const handleAttachmentNotice = () => {
-    setInfoToast("Tính năng đính kèm tệp bảo mật trong khung chat tư vấn đang được hoàn thiện.");
-    setTimeout(() => setInfoToast(null), 3500);
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = inputText.trim();
+    const attIds = draftAttachments.map((a) => a.id);
+    if (!clean && attIds.length === 0) return;
+    setInputText("");
+    setDraftAttachments([]);
+    setShowEmojiPicker(false);
+    await sendMessagePayload(clean, attIds);
   };
 
-  const formatTime = (iso?: string | null) => {
-    if (!iso) return "";
-    try {
-      return new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-    } catch {
-      return "";
-    }
-  };
-
-  const renderPeerAvatar = (room: ChatRoom, sizeClass = "w-9 h-9") => {
-    if (room.peer_avatar) {
-      return (
-        <img
-          src={room.peer_avatar}
-          alt={room.peer_name}
-          className={`${sizeClass} rounded-full object-cover border border-[#49C8DC]/50 shrink-0`}
-        />
+  const handleToggleHeart = async (msg: ChatMessage) => {
+    if (msg.status === "SENDING" || msg.status === "FAILED") return;
+    const nextReacted = !msg.user_reacted;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msg.id
+          ? {
+              ...m,
+              user_reacted: nextReacted,
+              heart_count: Math.max(0, m.heart_count + (nextReacted ? 1 : -1)),
+            }
+          : m
+      )
+    );
+    const res = await fetchWithAuth(`/api/v1/consultation-chat/messages/${msg.id}/reactions`, {
+      method: nextReacted ? "POST" : "DELETE",
+      body: nextReacted ? JSON.stringify({ reaction_type: "HEART" }) : undefined,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, heart_count: data.heart_count, user_reacted: data.user_reacted }
+            : m
+        )
       );
     }
-    return (
-      <div
-        className={`${sizeClass} rounded-full bg-gradient-to-tr from-[#6457E8] to-[#49C8DC] flex items-center justify-center text-white text-xs font-bold shrink-0`}
-      >
-        {room.peer_name ? room.peer_name[0].toUpperCase() : "C"}
-      </div>
-    );
   };
+
+  const handleCreateTarotSpread = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedConvId) return;
+    setIsSubmittingTool(true);
+    try {
+      const body: any = {
+        spread_type: spreadType,
+        question: tarotQuestion.trim() || undefined,
+        allow_user_draw: allowUserDraw,
+      };
+      if (spreadType === "CUSTOM") {
+        body.positions = customPositionsText.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/tarot/spreads`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Không thể tạo lượt trải bài.");
+      }
+      setShowTarotModal(false);
+      setTarotQuestion("");
+      await fetchTimeline(selectedConvId, true);
+    } catch (err: any) {
+      setSendError(err.message);
+    } finally {
+      setIsSubmittingTool(false);
+    }
+  };
+
+  const handleDrawSpread = async (spreadId: string) => {
+    if (!selectedConvId) return;
+    setIsDrawingSpreadId(spreadId);
+    try {
+      const res = await fetchWithAuth(
+        `/api/v1/consultation-chat/rooms/${selectedConvId}/tarot/spreads/${spreadId}/draw`,
+        { method: "POST" }
+      );
+      if (res.ok) {
+        await fetchTimeline(selectedConvId, true);
+        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
+      }
+    } finally {
+      setIsDrawingSpreadId(null);
+    }
+  };
+
+  const handleSaveInterpretation = async (spreadId: string) => {
+    if (!selectedConvId || !interpText.trim()) return;
+    const res = await fetchWithAuth(
+      `/api/v1/consultation-chat/rooms/${selectedConvId}/tarot/spreads/${spreadId}/interpretation`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ interpretation: interpText.trim() }),
+      }
+    );
+    if (res.ok) {
+      setEditingInterpSpreadId(null);
+      setInterpText("");
+      await fetchTimeline(selectedConvId, true);
+    }
+  };
+
+  const handleCreateNumerology = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedConvId) return;
+    setIsSubmittingTool(true);
+    setSendError(null);
+    try {
+      const res = await fetchWithAuth(`/api/v1/consultation-chat/rooms/${selectedConvId}/numerology/report`, {
+        method: "POST",
+        body: JSON.stringify({
+          full_name: numFullName.trim(),
+          birth_date: numBirthDate.trim(),
+          consent_granted: numConsent,
+          interpretation: numInterp.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Không thể tính báo cáo Thần số học.");
+      }
+      setShowNumerologyModal(false);
+      setNumFullName("");
+      setNumBirthDate("");
+      setNumConsent(false);
+      setNumInterp("");
+      await fetchTimeline(selectedConvId, true);
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
+    } catch (err: any) {
+      setSendError(err.message);
+    } finally {
+      setIsSubmittingTool(false);
+    }
+  };
+
+  const handleDeleteNumerologyReport = async (reportId: string) => {
+    if (!selectedConvId || !confirm("Xóa dữ liệu cá nhân trong báo cáo Thần số học này?")) return;
+    const res = await fetchWithAuth(
+      `/api/v1/consultation-chat/rooms/${selectedConvId}/numerology/reports/${reportId}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) await fetchTimeline(selectedConvId, true);
+  };
+
+  const myMessages = messages.filter((m) => m.sender_id === user?.id);
+  const latestMyMsgId = myMessages.length > 0 ? myMessages[myMessages.length - 1].id : null;
 
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#F7F5FF] flex items-center gap-2">
-            <MessageCircle className="w-6 h-6 text-[#49C8DC]" />
-            <span>
-              {portal === "PROFESSIONAL" ? "Tin nhắn Khách hàng 1-1" : "Trò chuyện cùng Chuyên gia"}
-            </span>
+          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+            <MessageCircle className="w-6 h-6 text-[#2D6A5B] dark:text-[#49C8DC]" />
+            <span>{portal === "PROFESSIONAL" ? "Tin nhắn Khách hàng 1-1" : "Trò chuyện cùng Reader 1-1"}</span>
           </h1>
-          <p className="text-xs text-[#A6A0BF] mt-1">
-            Mỗi chuyên gia có một cuộc hội thoại duy nhất, lưu xuyên suốt các lịch hẹn tham vấn của bạn.
+          <p className="text-xs text-[#6D756F] dark:text-[#A6A0BF] mt-0.5">
+            Hỗ trợ gửi ảnh riêng tư, thả tim, trạng thái đã xem, trải bài Tarot 78 lá &amp; Thần số học Pythagorean.
           </p>
         </div>
-
         <button
-          type="button"
-          onClick={() => void fetchRooms(false)}
-          disabled={isLoadingRooms}
-          className="self-start sm:self-auto flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#171329] border border-[#302848] text-xs font-semibold text-[#A6A0BF] hover:text-[#F7F5FF] hover:border-[#6457E8] transition-colors"
+          onClick={() => {
+            void fetchRooms(false);
+            if (selectedConvId) void fetchTimeline(selectedConvId, false);
+          }}
+          className="px-3 py-1.5 rounded-xl border border-[#DCE7E1] dark:border-[#302848] text-xs font-medium inline-flex items-center gap-1.5"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRooms ? "animate-spin" : ""}`} />
-          <span>Làm mới</span>
+          <RefreshCw className="w-3.5 h-3.5" /> Làm mới
         </button>
       </div>
 
-      {/* Privacy Notice */}
-      <div className="p-3 rounded-xl bg-[#171329] border border-[#302848] flex items-center gap-2.5 text-xs text-[#A6A0BF]">
-        <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" />
-        <span>
-          <strong>Hội thoại riêng tư 1-1:</strong> Chỉ đúng khách hàng và chuyên gia phụ trách mới có quyền đọc và gửi tin nhắn.
-        </span>
+      {/* Privacy notice */}
+      <div className="px-4 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-[#FBF9F4] dark:bg-[#171329] text-xs text-[#5E6A65] dark:text-[#A6A0BF] flex items-center gap-2">
+        <ShieldCheck className="w-4 h-4 text-[#2D6A5B] dark:text-[#7EC4B2] shrink-0" />
+        <span>Hội thoại riêng tư 1-1: Ảnh &amp; trải bài chỉ thành viên phòng chat được xác thực mới có quyền xem.</span>
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-xl bg-[#FF4D8D]/15 border border-[#FF4D8D]/30 flex items-center gap-2.5 text-xs text-[#FF4D8D]">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorMsg}</span>
+        <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
         </div>
       )}
 
-      {infoToast && (
-        <div className="p-3 rounded-xl bg-[#6457E8]/15 border border-[#6457E8]/40 text-xs text-[#C4B5FD]">
-          {infoToast}
-        </div>
-      )}
-
-      {/* Main Split Chat Container */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[560px]">
-        {/* Left: Rooms List (hidden on mobile when thread is open) */}
+      {/* Main Chat Container */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[560px] lg:h-[680px]">
+        {/* Left Rooms Sidebar */}
         <div
-          className={`lg:col-span-4 astra-card p-3 flex flex-col space-y-2 max-h-[620px] overflow-y-auto ${
+          className={`lg:col-span-4 rounded-2xl border border-[#DCE7E1] dark:border-[#302848] bg-white dark:bg-[#171329] flex flex-col overflow-hidden ${
             mobileShowThread ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="px-2 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#716A8E] border-b border-[#302848]">
-            <span className="flex items-center gap-1.5">
-              <MessageCircle className="w-3.5 h-3.5 text-[#49C8DC]" />
-              Cuộc hội thoại ({rooms.length})
-            </span>
+          <div className="px-4 py-3 border-b border-[#DCE7E1] dark:border-[#302848] text-xs font-bold uppercase tracking-wider text-[#6D756F]">
+            Cuộc hội thoại ({rooms.length})
           </div>
-
-          {isLoadingRooms ? (
-            <div className="py-12 text-center text-xs text-[#716A8E]">
-              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#6457E8]" />
-              Đang tải phòng trò chuyện...
-            </div>
-          ) : rooms.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-3">
-              <UserCheck className="w-9 h-9 text-[#716A8E] mx-auto opacity-40" />
-              <p className="text-xs font-semibold text-[#F7F5FF]">Chưa có cuộc hội thoại nào</p>
-              <p className="text-[11px] text-[#716A8E] leading-relaxed">
-                {portal === "USER"
-                  ? "Hãy đặt lịch hẹn với một chuyên gia tâm lý để mở phòng trò chuyện riêng tư 1-1."
-                  : "Khi có khách hàng đặt lịch hẹn với bạn, phòng trò chuyện 1-1 sẽ xuất hiện tại đây."}
-              </p>
-              {portal === "USER" && (
-                <Link
-                  href="/experts"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6457E8] hover:bg-[#786DF0] text-white text-xs font-semibold"
-                >
-                  <span>Tìm chuyên gia ngay</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
-            </div>
-          ) : (
-            rooms.map((room) => {
-              const isSelected = room.conversation_id === selectedConvId;
-              return (
-                <button
-                  key={room.conversation_id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedConvId(room.conversation_id);
-                    setMobileShowThread(true);
-                    setShowAppointmentsPanel(false);
-                    setShowMoreMenu(false);
-                    setSendError(null);
-                  }}
-                  className={`w-full text-left p-3 rounded-xl border transition-all space-y-1.5 ${
-                    isSelected
-                      ? "bg-[var(--soft-green)] border-[var(--primary)]/60 shadow-sm"
-                      : "bg-[var(--surface-secondary)] border-[var(--border)] hover:bg-[var(--soft-green)]/45"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {renderPeerAvatar(room, "w-9 h-9")}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1">
-                          <p className="text-xs font-bold text-[#F7F5FF] truncate">{room.peer_name}</p>
-                          {room.peer_is_verified && (
-                            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
-                          )}
-                        </div>
-                        <p className="text-[10px] text-[#49C8DC] truncate">
-                          {room.appointments_count} lịch hẹn liên kết
-                        </p>
-                      </div>
+          <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+            {isLoadingRooms ? (
+              <div className="py-12 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-[#2D6A5B]" /></div>
+            ) : rooms.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-3">
+                <MessageCircle className="w-8 h-8 mx-auto text-[#7A847D]" />
+                <p className="text-xs text-[#6D756F]">Chưa có phòng trò chuyện nào.</p>
+                {portal === "USER" && (
+                  <Link href="/experts" className="inline-flex items-center gap-1 text-xs font-semibold text-[#2D6A5B] hover:underline">
+                    Đặt lịch Reader Tarot &amp; Thần số <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
+            ) : (
+              rooms.map((room) => {
+                const active = room.conversation_id === selectedConvId;
+                return (
+                  <button
+                    key={room.conversation_id}
+                    onClick={() => {
+                      setSelectedConvId(room.conversation_id);
+                      setMobileShowThread(true);
+                    }}
+                    className={`w-full p-3 rounded-xl text-left flex items-center gap-3 transition-colors ${
+                      active
+                        ? "bg-[#E6F4EE] dark:bg-[#211B38] border border-[#A9C4AE] dark:border-[#6457E8]/50"
+                        : "hover:bg-[#F7F4EC] dark:hover:bg-[#211B38]/40"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-full overflow-hidden bg-[#2D6A5B]/15 flex items-center justify-center shrink-0 font-bold text-sm text-[#2D6A5B]">
+                      {room.peer_avatar ? (
+                        <img src={room.peer_avatar} alt={room.peer_name} className="w-full h-full object-cover" />
+                      ) : (
+                        room.peer_name.charAt(0).toUpperCase()
+                      )}
                     </div>
-                    {room.unread_count > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#FF4D8D] text-white text-[10px] font-bold shrink-0">
-                        {room.unread_count}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#716A8E]">
-                    <span className="truncate">
-                      {room.last_message || "Bấm để bắt đầu trò chuyện..."}
-                    </span>
-                    <span className="text-[10px] shrink-0">{formatTime(room.last_message_at)}</span>
-                  </div>
-                </button>
-              );
-            })
-          )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold truncate">{room.peer_name}</p>
+                        {room.unread_count > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2D6A5B] text-white">
+                            {room.unread_count}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#6D756F] dark:text-[#A6A0BF] truncate">
+                        {room.last_message || `${room.appointments_count} lịch hẹn liên kết`}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
 
-        {/* Right: Active Chat Thread */}
+        {/* Right Thread Panel */}
         <div
-          className={`lg:col-span-8 astra-card flex flex-col h-[620px] overflow-hidden relative ${
-            !mobileShowThread ? "hidden lg:flex" : "flex"
+          className={`lg:col-span-8 rounded-2xl border border-[#DCE7E1] dark:border-[#302848] bg-white dark:bg-[#171329] flex flex-col overflow-hidden ${
+            mobileShowThread ? "flex" : "hidden lg:flex"
           }`}
         >
-          {!selectedRoom ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
-              <MessageCircle className="w-10 h-10 text-[#716A8E] opacity-40" />
-              <p className="text-sm font-semibold text-[#F7F5FF]">Chọn một cuộc hội thoại</p>
-              <p className="text-xs text-[#716A8E]">
-                Chọn cuộc hội thoại bên trái để xem lịch sử và nhắn tin trực tiếp 1-1.
-              </p>
+          {!activeRoom ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-[#6D756F]">
+              Chọn một cuộc hội thoại ở bên trái để bắt đầu.
             </div>
           ) : (
             <>
-              {/* Chat Room Header */}
-              <div className="p-3.5 sm:p-4 border-b border-[var(--border)] bg-[var(--surface)] flex items-center justify-between gap-2">
+              {/* Thread Header */}
+              <div className="px-4 py-3 border-b border-[#DCE7E1] dark:border-[#302848] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
-                    type="button"
                     onClick={() => setMobileShowThread(false)}
-                    aria-label="Quay lại danh sách phòng"
-                    className="lg:hidden p-1.5 rounded-lg text-[#A6A0BF] hover:text-[#F7F5FF] hover:bg-[#171329]"
+                    className="lg:hidden p-1.5 rounded-lg hover:bg-[#F1F6F3] dark:hover:bg-[#211B38]"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
-                  {renderPeerAvatar(selectedRoom, "w-10 h-10")}
+                  <div className="w-9 h-9 rounded-full overflow-hidden bg-[#2D6A5B]/15 flex items-center justify-center shrink-0 font-bold text-xs text-[#2D6A5B]">
+                    {activeRoom.peer_avatar ? (
+                      <img src={activeRoom.peer_avatar} alt={activeRoom.peer_name} className="w-full h-full object-cover" />
+                    ) : (
+                      activeRoom.peer_name.charAt(0).toUpperCase()
+                    )}
+                  </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h2 className="text-sm font-bold text-[#F7F5FF] truncate">
-                        {selectedRoom.peer_name}
-                      </h2>
-                      {selectedRoom.peer_is_verified && (
-                        <span
-                          title="Chuyên gia đã xác minh"
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] text-[9px] font-bold shrink-0"
-                        >
-                          <ShieldCheck className="w-3 h-3" />
-                          <span className="hidden sm:inline">Đã xác minh</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#A6A0BF] truncate">
-                      {selectedRoom.peer_title || selectedRoom.scheduled_time}
+                    <p className="text-sm font-bold truncate flex items-center gap-1.5">
+                      <span>{activeRoom.peer_name}</span>
+                      {activeRoom.peer_is_verified && <UserCheck className="w-3.5 h-3.5 text-[#2D6A5B]" />}
+                    </p>
+                    <p className="text-[11px] text-[#6D756F] dark:text-[#A6A0BF] truncate">
+                      {activeRoom.peer_title || (portal === "USER" ? "Reader Tarot & Thần số học" : "Khách đặt lịch")}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 relative">
+                {/* In-Chat Tools */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {portal === "PROFESSIONAL" && (
+                    <button
+                      onClick={() => setShowTarotModal(true)}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1"
+                      title="Khởi tạo trải bài Tarot 78 lá"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Tarot 78</span>
+                    </button>
+                  )}
                   <button
-                    type="button"
-                    onClick={() => {
-                      setShowAppointmentsPanel((prev) => !prev);
-                      setShowMoreMenu(false);
-                    }}
-                    title="Xem lịch hẹn liên quan"
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                      showAppointmentsPanel
-                        ? "bg-[#6457E8]/25 border-[#6457E8] text-[#F7F5FF]"
-                        : "bg-[#171329] border-[#302848] text-[#49C8DC] hover:border-[#49C8DC]/50"
-                    }`}
+                    onClick={() => setShowNumerologyModal(true)}
+                    className="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 text-xs font-semibold inline-flex items-center gap-1"
+                    title="Tính Thần số học Pythagorean trong chat"
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Thần số</span>
+                  </button>
+                  <button
+                    onClick={() => setShowAppointmentsPanel((v) => !v)}
+                    className="px-2.5 py-1.5 rounded-xl border border-[#DCE7E1] dark:border-[#302848] text-xs font-medium inline-flex items-center gap-1"
                   >
                     <CalendarDays className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">
-                      Lịch hẹn ({selectedRoom.appointments_count})
-                    </span>
+                    <span className="hidden sm:inline">Lịch hẹn ({activeRoom.appointments_count})</span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu((prev) => !prev);
-                      setShowAppointmentsPanel(false);
-                    }}
-                    aria-label="Tùy chọn phòng chat"
-                    className="p-2 rounded-xl bg-[#171329] border border-[#302848] text-[#A6A0BF] hover:text-[#F7F5FF] transition-colors"
-                  >
-                    <MoreVertical className="w-4 h-4" />
-                  </button>
-
-                  {showMoreMenu && (
-                    <div className="absolute right-0 top-full mt-2 w-52 rounded-xl bg-[#110E22] border border-[#302848] shadow-xl p-1.5 z-30 space-y-1 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMoreMenu(false);
-                          void fetchMessages(selectedRoom.conversation_id, false);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[#F7F5FF] hover:bg-[#171329] flex items-center gap-2"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 text-[#49C8DC]" />
-                        <span>Tải lại tin nhắn</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMoreMenu(false);
-                          setShowAppointmentsPanel(true);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[#F7F5FF] hover:bg-[#171329] flex items-center gap-2"
-                      >
-                        <CalendarDays className="w-3.5 h-3.5 text-[#FFCB24]" />
-                        <span>Lịch hẹn liên kết ({selectedRoom.appointments_count})</span>
-                      </button>
-                      <Link
-                        href={portal === "PROFESSIONAL" ? "/professional/appointments" : "/appointments"}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[#F7F5FF] hover:bg-[#171329] flex items-center gap-2"
-                      >
-                        <Lock className="w-3.5 h-3.5 text-[#10B981]" />
-                        <span>Quản lý lịch hẹn</span>
-                      </Link>
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* Collapsible Linked Appointments Panel */}
+              {/* Appointments Dropdown Drawer */}
               {showAppointmentsPanel && (
-                <div className="p-3.5 border-b border-[#302848] bg-[#171329]/95 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#F7F5FF] flex items-center gap-1.5">
-                      <CalendarDays className="w-3.5 h-3.5 text-[#FFCB24]" />
-                      Các lịch hẹn liên kết trong cuộc hội thoại này ({selectedRoom.appointments.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAppointmentsPanel(false)}
-                      className="p-1 text-[#A6A0BF] hover:text-[#F7F5FF]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                    {selectedRoom.appointments.map((a) => (
-                      <div
-                        key={a.id}
-                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#0F0D1E] border border-[#302848]/80 text-[11px]"
-                      >
-                        <span className="text-[#F7F5FF] font-mono">{a.scheduled_time}</span>
-                        <span className="uppercase font-bold text-[10px] px-2 py-0.5 rounded bg-[#6457E8]/20 text-[#C4B5FD]">
-                          {a.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                <div className="px-4 py-2.5 bg-[#FBF9F4] dark:bg-[#120E22] border-b border-[#DCE7E1] dark:border-[#302848] text-xs space-y-1">
+                  {activeRoom.appointments.map((apt) => (
+                    <div key={apt.id} className="flex items-center justify-between">
+                      <span>{apt.scheduled_time}</span>
+                      <span className="font-semibold uppercase text-[10px]">{apt.status}</span>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              {/* Messages Body */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[var(--bg)]/60">
+              {/* Pending Interactive Tarot Spreads Banner */}
+              {pendingSpreads.length > 0 && (
+                <div className="px-4 py-3 bg-amber-500/10 border-b border-amber-500/30 space-y-2">
+                  {pendingSpreads.map((sp) => {
+                    const canDraw = portal === "PROFESSIONAL" || sp.allow_user_draw;
+                    return (
+                      <div key={sp.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-bold text-amber-800 dark:text-amber-300">
+                            🃏 {sp.title} ({sp.positions.length} lá — Đang xáo bộ bài 78 lá)
+                          </p>
+                          {sp.question && <p className="text-[11px] opacity-80">Câu hỏi: {sp.question}</p>}
+                        </div>
+                        {canDraw ? (
+                          <button
+                            disabled={isDrawingSpreadId === sp.id}
+                            onClick={() => void handleDrawSpread(sp.id)}
+                            className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold inline-flex items-center gap-1.5"
+                          >
+                            {isDrawingSpreadId === sp.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Layers className="w-3.5 h-3.5" />
+                            )}
+                            <span>Rút &amp; Lật bài ngay</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-amber-700 dark:text-amber-300">Đang chờ Reader rút bài...</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Messages Feed */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {isLoadingMessages ? (
-                  <div className="py-12 text-center text-xs text-[var(--text-secondary)]">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--primary)]" />
-                    Đang tải lịch sử hội thoại...
-                  </div>
+                  <div className="py-12 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-[#2D6A5B]" /></div>
                 ) : messages.length === 0 ? (
-                  <div className="py-12 text-center space-y-1.5">
-                    <MessageCircle className="w-8 h-8 text-[var(--primary)] mx-auto opacity-50" />
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">Bắt đầu cuộc trò chuyện</p>
-                    <p className="text-[11px] text-[var(--text-secondary)] max-w-sm mx-auto">
-                      Hãy gửi lời chào hoặc chia sẻ trước mong muốn của bạn cho phiên tư vấn sắp tới.
-                    </p>
+                  <div className="py-12 text-center text-xs text-[#6D756F]">
+                    Bắt đầu cuộc trò chuyện bằng tin nhắn, ảnh, trải bài Tarot 78 lá hoặc Thần số học.
                   </div>
                 ) : (
                   messages.map((msg) => {
-                    const isMine = msg.sender_id === user?.id;
+                    const isMe = msg.sender_id === user?.id;
+                    const spread: TarotSpreadData | undefined = msg.metadata?.spread;
+                    const numMeta = msg.metadata;
+
                     return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}
-                      >
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
-                            isMine
-                              ? "bg-[#326F65] text-white rounded-br-sm shadow-sm"
-                              : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] rounded-bl-sm shadow-sm"
-                          }`}
-                        >
-                          {!isMine && (
-                            <p className="text-[10px] font-bold text-[var(--primary)] mb-1">
-                              {msg.sender_name}
-                            </p>
-                          )}
-                          <p>{msg.content}</p>
+                      <div key={msg.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
+                        <div className={`group relative max-w-[92%] sm:max-w-[78%] flex items-end gap-1.5 ${isMe ? "flex-row-reverse" : "flex-row"}`}>
+                          {/* Message Bubble */}
+                          <div
+                            className={`rounded-2xl px-3.5 py-2.5 text-sm space-y-2 shadow-sm ${
+                              isMe
+                                ? "bg-[#2D6A5B] text-white rounded-br-sm"
+                                : "bg-[#F4F7F5] dark:bg-[#211B38] text-[#2F3532] dark:text-[#F7F5FF] border border-[#DCE7E1] dark:border-[#302848] rounded-bl-sm"
+                            }`}
+                          >
+                            {!isMe && (
+                              <p className="text-[10px] font-bold opacity-75">{msg.sender_name}</p>
+                            )}
+
+                            {/* Image Attachments */}
+                            {msg.attachments && msg.attachments.length > 0 && (
+                              <div className={`grid gap-1.5 ${msg.attachments.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                                {msg.attachments.map((att) => {
+                                  const thumb = att.thumbnail_url || att.localPreview || "";
+                                  const full = att.full_url || att.localPreview || thumb;
+                                  return thumb ? (
+                                    <button
+                                      key={att.id}
+                                      type="button"
+                                      onClick={() => setLightboxUrl(full)}
+                                      className="rounded-xl overflow-hidden border border-white/20 block"
+                                    >
+                                      <img
+                                        src={thumb}
+                                        alt="Ảnh đính kèm"
+                                        loading="lazy"
+                                        className="w-full max-h-56 object-cover hover:opacity-95 transition-opacity"
+                                      />
+                                    </button>
+                                  ) : null;
+                                })}
+                              </div>
+                            )}
+
+                            {/* Tarot 78-Card Spread Card */}
+                            {msg.message_type === "TAROT_SPREAD" && spread && (
+                              <div className="space-y-3 pt-1">
+                                <div>
+                                  <p className="font-bold text-xs">{spread.title}</p>
+                                  {spread.question && (
+                                    <p className="text-[11px] opacity-85">Câu hỏi: {spread.question}</p>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-2.5">
+                                  {spread.cards.map((card) => (
+                                    <div key={card.card_code} className="space-y-1 max-w-[130px]">
+                                      <p className="text-[10px] font-semibold opacity-85 truncate">
+                                        {card.position_index + 1}. {card.position_label}
+                                      </p>
+                                      <TarotCardSvg
+                                        name={card.name}
+                                        nameVi={card.name_vi}
+                                        arcanaType={card.arcana_type}
+                                        suit={card.suit}
+                                        rankLabel={card.rank_label}
+                                        isReversed={card.is_reversed}
+                                        compact
+                                      />
+                                      <p className="text-[10px] font-semibold">
+                                        {card.is_reversed ? "Ngược" : "Xuôi"}
+                                      </p>
+                                      <p className="text-[10px] opacity-85 leading-snug">{card.active_meaning}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                                {spread.interpretation && (
+                                  <div className="p-2.5 rounded-xl bg-black/15 text-xs leading-relaxed">
+                                    <strong>Giải nghĩa của Reader:</strong> {spread.interpretation}
+                                  </div>
+                                )}
+                                {portal === "PROFESSIONAL" && (
+                                  editingInterpSpreadId === spread.id ? (
+                                    <div className="space-y-1.5">
+                                      <textarea
+                                        rows={2}
+                                        value={interpText}
+                                        onChange={(e) => setInterpText(e.target.value)}
+                                        placeholder="Nhập lời giải nghĩa cho trải bài..."
+                                        className="w-full p-2 rounded-lg text-xs text-slate-900 bg-white"
+                                      />
+                                      <div className="flex gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleSaveInterpretation(spread.id)}
+                                          className="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-[11px] font-semibold"
+                                        >
+                                          Lưu giải nghĩa
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingInterpSpreadId(null)}
+                                          className="text-[11px] opacity-80"
+                                        >
+                                          Hủy
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingInterpSpreadId(spread.id);
+                                        setInterpText(spread.interpretation || "");
+                                      }}
+                                      className="text-[11px] underline opacity-90"
+                                    >
+                                      {spread.interpretation ? "Sửa lời giải nghĩa" : "+ Thêm lời giải nghĩa"}
+                                    </button>
+                                  )
+                                )}
+                              </div>
+                            )}
+
+                            {/* Numerology Report Card */}
+                            {msg.message_type === "NUMEROLOGY_REPORT" && numMeta && !numMeta.deleted && numMeta.report && (
+                              <div className="space-y-2.5 pt-1 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-bold">🔢 Báo cáo Thần số học Pythagorean</p>
+                                  {numMeta.report_id && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleDeleteNumerologyReport(numMeta.report_id)}
+                                      className="p-1 rounded hover:bg-black/15"
+                                      title="Xóa dữ liệu cá nhân báo cáo này"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                                <p className="text-[11px] opacity-85">
+                                  {numMeta.report.input_full_name} • {numMeta.report.birth_date} (Năm {numMeta.report.target_year})
+                                </p>
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center">
+                                  {[
+                                    { label: "Đường Đời", val: numMeta.report.life_path_number },
+                                    { label: "Sứ Mệnh", val: numMeta.report.expression_number },
+                                    { label: "Linh Hồn", val: numMeta.report.soul_urge_number },
+                                    { label: "Nhân Cách", val: numMeta.report.personality_number },
+                                    { label: "Năm Cá Nhân", val: numMeta.report.personal_year_number },
+                                  ].map((item) => (
+                                    <div key={item.label} className="p-1.5 rounded-lg bg-black/15">
+                                      <p className="text-[9px] opacity-80">{item.label}</p>
+                                      <p className="text-base font-extrabold">{item.val}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                                {numMeta.interpretation && (
+                                  <p className="p-2 rounded-lg bg-black/15 leading-relaxed">
+                                    <strong>Ghi chú:</strong> {numMeta.interpretation}
+                                  </p>
+                                )}
+                                <p className="text-[10px] opacity-75 italic">{numMeta.report.disclaimer}</p>
+                              </div>
+                            )}
+
+                            {/* Text Content */}
+                            {msg.content && msg.message_type !== "TAROT_SPREAD" && (
+                              <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>
+                            )}
+
+                            {/* Heart Count Badge */}
+                            {msg.heart_count > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleHeart(msg)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 dark:text-rose-300 text-[11px] font-semibold"
+                              >
+                                <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
+                                <span>{msg.heart_count}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Heart Reaction Button (Hover on desktop, always accessible tap on mobile) */}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleHeart(msg)}
+                            aria-label="Thả tim"
+                            className={`p-1.5 rounded-full transition-all shrink-0 ${
+                              msg.user_reacted
+                                ? "text-rose-500 opacity-100 scale-105"
+                                : "text-[#7A847D] opacity-60 sm:opacity-0 sm:group-hover:opacity-100 hover:text-rose-500"
+                            }`}
+                          >
+                            <Heart className="w-4 h-4" fill={msg.user_reacted ? "currentColor" : "none"} />
+                          </button>
                         </div>
-                        <div className="flex items-center gap-1 text-[10px] text-[var(--text-secondary)] mt-1 px-1">
-                          <span>{formatTime(msg.created_at)}</span>
-                          {isMine &&
-                            (msg.is_read ? (
-                              <CheckCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
-                            ) : (
-                              <Check className="w-3 h-3 text-[var(--text-secondary)]" />
-                            ))}
+
+                        {/* Status / Read Receipt & Retry */}
+                        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[#7A847D] px-1">
+                          <span>
+                            {new Date(msg.created_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                          {isMe && msg.status === "SENDING" && (
+                            <span className="inline-flex items-center gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" /> Đang gửi...
+                            </span>
+                          )}
+                          {isMe && msg.status === "FAILED" && msg._retryPayload && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void sendMessagePayload(
+                                  msg._retryPayload!.content,
+                                  msg._retryPayload!.attachment_ids,
+                                  msg.id
+                                )
+                              }
+                              className="text-rose-500 font-semibold inline-flex items-center gap-1 hover:underline"
+                            >
+                              <RotateCcw className="w-3 h-3" /> Gửi thất bại • Thử lại
+                            </button>
+                          )}
+                          {isMe && msg.id === latestMyMsgId && msg.status === "SENT" && (
+                            <span className="inline-flex items-center gap-0.5">
+                              <Check className="w-3 h-3" /> Đã gửi
+                            </span>
+                          )}
+                          {isMe && msg.id === latestMyMsgId && msg.status === "SEEN" && (
+                            <span className="inline-flex items-center gap-0.5 text-[#2D6A5B] dark:text-[#49C8DC] font-semibold">
+                              <CheckCheck className="w-3.5 h-3.5" /> Đã xem
+                            </span>
+                          )}
                         </div>
                       </div>
                     );
@@ -602,83 +998,267 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Input Footer */}
-              <div className="p-3.5 border-t border-[var(--border)] bg-[var(--surface)] space-y-2 relative">
-                {sendError && (
-                  <p className="text-xs text-[#8C2D2D] bg-[#FDF2F2] border border-[#E5B4B4] px-3 py-1.5 rounded-lg">
-                    {sendError}
-                  </p>
-                )}
-
-                {showEmojiPicker && (
-                  <div className="absolute bottom-full left-3 mb-2 p-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl flex flex-wrap gap-1.5 max-w-[260px] z-20">
-                    {QUICK_EMOJIS.map((emoji) => (
+              {/* Draft Image Previews */}
+              {draftAttachments.length > 0 && (
+                <div className="px-4 py-2 border-t border-[#DCE7E1] dark:border-[#302848] flex flex-wrap gap-2 bg-[#FBF9F4] dark:bg-[#120E22]">
+                  {draftAttachments.map((att) => (
+                    <div key={att.id} className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#DCE7E1] dark:border-[#302848]">
+                      <img src={att.localPreview || att.thumbnail_url || ""} alt="preview" className="w-full h-full object-cover" />
                       <button
-                        key={emoji}
                         type="button"
-                        onClick={() => {
-                          setInputText((prev) => prev + emoji);
-                          setShowEmojiPicker(false);
-                        }}
-                        className="w-8 h-8 rounded-lg hover:bg-[var(--soft-green)] text-base flex items-center justify-center transition-colors"
+                        onClick={() => void handleRemoveDraftAttachment(att.id)}
+                        className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/70 text-white"
                       >
-                        {emoji}
+                        <X className="w-3 h-3" />
                       </button>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
-                {selectedRoom.can_send ? (
-                  <form onSubmit={handleSend} className="flex items-center gap-2">
+              {sendError && (
+                <div className="px-4 py-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs">
+                  {sendError}
+                </div>
+              )}
+
+              {/* Composer */}
+              {activeRoom.can_send ? (
+                <form onSubmit={handleSend} className="p-3 border-t border-[#DCE7E1] dark:border-[#302848] relative">
+                  {showEmojiPicker && (
+                    <div className="absolute bottom-16 left-3 p-2 rounded-xl bg-white dark:bg-[#211B38] border border-[#DCE7E1] dark:border-[#302848] shadow-lg flex flex-wrap gap-1.5 z-20 max-w-xs">
+                      {QUICK_EMOJIS.map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => setInputText((prev) => prev + em)}
+                          className="text-lg hover:scale-125 transition-transform p-1"
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowEmojiPicker((prev) => !prev)}
-                      title="Chọn biểu tượng cảm xúc"
-                      aria-label="Chọn emoji"
-                      className="p-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--primary)] transition-colors shrink-0"
+                      onClick={() => setShowEmojiPicker((v) => !v)}
+                      className="p-2 rounded-xl text-[#6D756F] hover:bg-[#F1F6F3] dark:hover:bg-[#211B38]"
+                      aria-label="Chọn biểu tượng cảm xúc"
                     >
-                      <Smile className="w-4 h-4" />
+                      <Smile className="w-5 h-5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleAttachmentNotice}
-                      title="Đính kèm tệp"
-                      aria-label="Đính kèm tệp"
-                      className="p-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--primary)] transition-colors shrink-0"
+
+                    <label
+                      className="p-2 rounded-xl text-[#6D756F] hover:bg-[#F1F6F3] dark:hover:bg-[#211B38] cursor-pointer"
+                      title="Gửi tối đa 5 ảnh (JPG/PNG/WebP ≤ 5MB)"
                     >
-                      <Paperclip className="w-4 h-4" />
-                    </button>
+                      {isUploadingImg ? <Loader2 className="w-5 h-5 animate-spin text-[#2D6A5B]" /> : <ImagePlus className="w-5 h-5" />}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleUploadImages}
+                        className="hidden"
+                      />
+                    </label>
+
                     <input
-                      type="text"
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
                       placeholder="Nhập tin nhắn gửi tới đối phương..."
-                      maxLength={2000}
-                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[#8DBDDC]/30"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-[#FBF9F4] dark:bg-[#090813] text-sm focus:outline-none focus:border-[#2D6A5B]"
                     />
+
                     <button
                       type="submit"
-                      disabled={isSending || !inputText.trim()}
-                      className="h-10 px-4 rounded-xl bg-[#326F65] hover:bg-[#285A52] text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0 transition-colors"
+                      disabled={isSending || isUploadingImg || (!inputText.trim() && draftAttachments.length === 0)}
+                      className="px-4 py-2.5 rounded-xl bg-[#2D6A5B] hover:bg-[#235347] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
                     >
-                      {isSending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
-                      <span className="hidden sm:inline">{isSending ? "Đang gửi..." : "Gửi"}</span>
+                      <Send className="w-4 h-4" />
+                      <span className="hidden sm:inline">Gửi</span>
                     </button>
-                  </form>
-                ) : (
-                  <div className="text-center text-xs text-[var(--text-secondary)] py-1">
-                    Không còn lịch hẹn đang hoạt động — bạn chỉ có thể xem lại lịch sử tin nhắn.
                   </div>
-                )}
-              </div>
+                </form>
+              ) : (
+                <div className="p-3 border-t border-[#DCE7E1] dark:border-[#302848] text-center text-xs text-[#6D756F] flex items-center justify-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" /> Phiên trò chuyện hiện ở chế độ chỉ đọc.
+                </div>
+              )}
             </>
           )}
         </div>
       </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <button
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img src={lightboxUrl} alt="Xem toàn màn hình" className="max-w-full max-h-[90vh] rounded-xl object-contain" />
+        </div>
+      )}
+
+      {/* Tarot 78-Card Spread Modal (Reader) */}
+      {showTarotModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateTarotSpread}
+            className="w-full max-w-md rounded-2xl border border-[#DCE7E1] dark:border-[#302848] bg-white dark:bg-[#171329] p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <Layers className="w-4 h-4 text-amber-500" /> Khởi tạo trải bài Tarot 78 lá
+              </h3>
+              <button type="button" onClick={() => setShowTarotModal(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold block mb-1">Kiểu trải bài</label>
+                <select
+                  value={spreadType}
+                  onChange={(e) => setSpreadType(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                >
+                  <option value="ONE_CARD">1 lá — Thông điệp trọng tâm</option>
+                  <option value="THREE_CARD">3 lá — Quá khứ • Hiện tại • Hướng mở</option>
+                  <option value="FIVE_CARD">5 lá — Toàn cảnh vấn đề</option>
+                  <option value="CUSTOM">Tùy chỉnh (Custom Spread)</option>
+                </select>
+              </div>
+
+              {spreadType === "CUSTOM" && (
+                <div>
+                  <label className="font-semibold block mb-1">Tên các vị trí lá (cách nhau bằng dấu phẩy)</label>
+                  <input
+                    value={customPositionsText}
+                    onChange={(e) => setCustomPositionsText(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="font-semibold block mb-1">Câu hỏi chiêm nghiệm (tùy chọn)</label>
+                <input
+                  value={tarotQuestion}
+                  onChange={(e) => setTarotQuestion(e.target.value)}
+                  placeholder="Ví dụ: Năng lượng công việc tháng tới?"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowUserDraw}
+                  onChange={(e) => setAllowUserDraw(e.target.checked)}
+                />
+                <span>Cho phép khách hàng tự bấm rút lá bài</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowTarotModal(false)} className="px-3.5 py-2 rounded-xl text-xs border border-[#DCE7E1] dark:border-[#302848]">
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingTool}
+                className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold"
+              >
+                {isSubmittingTool ? "Đang tạo..." : "Khởi tạo & Xáo 78 lá"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Numerology Modal (With Explicit Consent) */}
+      {showNumerologyModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateNumerology}
+            className="w-full max-w-md rounded-2xl border border-[#DCE7E1] dark:border-[#302848] bg-white dark:bg-[#171329] p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <Compass className="w-4 h-4 text-indigo-500" /> Thần số học Pythagorean trong Chat
+              </h3>
+              <button type="button" onClick={() => setShowNumerologyModal(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold block mb-1">Họ và tên đầy đủ *</label>
+                <input
+                  required
+                  value={numFullName}
+                  onChange={(e) => setNumFullName(e.target.value)}
+                  placeholder="Ví dụ: Nguyễn Minh Thuận"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold block mb-1">Ngày sinh dương lịch *</label>
+                <input
+                  required
+                  type="date"
+                  value={numBirthDate}
+                  onChange={(e) => setNumBirthDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold block mb-1">Ghi chú diễn giải (tùy chọn)</label>
+                <textarea
+                  rows={2}
+                  value={numInterp}
+                  onChange={(e) => setNumInterp(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-[#302848] bg-transparent"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer p-2.5 rounded-xl bg-[#F7F4EC] dark:bg-[#090813] border border-[#DCE7E1] dark:border-[#302848]">
+                <input
+                  type="checkbox"
+                  required
+                  checked={numConsent}
+                  onChange={(e) => setNumConsent(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span className="text-[11px] leading-relaxed">
+                  Tôi đồng ý cung cấp họ tên &amp; ngày sinh cho báo cáo Thần số học mang tính chiêm nghiệm/giải trí này (không lấy tự động từ hồ sơ hay nhật ký cá nhân; có thể xóa bất cứ lúc nào).
+                </span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowNumerologyModal(false)} className="px-3.5 py-2 rounded-xl text-xs border border-[#DCE7E1] dark:border-[#302848]">
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingTool || !numConsent}
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold disabled:opacity-40"
+              >
+                {isSubmittingTool ? "Đang tính..." : "Tính & Gửi báo cáo"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

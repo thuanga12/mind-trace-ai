@@ -37,7 +37,11 @@ def _check_magic_bytes(raw_bytes: bytes) -> bool:
     return False
 
 
-def validate_and_sanitize_image(raw_bytes: bytes, filename: str = "") -> Tuple[bytes, Dict[str, Any]]:
+def validate_and_sanitize_image(
+    raw_bytes: bytes,
+    filename: str = "",
+    max_bytes: int = MAX_IMAGE_SIZE_BYTES,
+) -> Tuple[bytes, Dict[str, Any]]:
     """
     Validate image by file size, magic bytes, and actual Pillow decode.
     Resizes oversized images and strips ALL EXIF/GPS metadata by re-encoding to clean WebP.
@@ -48,10 +52,11 @@ def validate_and_sanitize_image(raw_bytes: bytes, filename: str = "") -> Tuple[b
             detail="Tệp ảnh rỗng. Vui lòng chọn ảnh hợp lệ.",
         )
 
-    if len(raw_bytes) > MAX_IMAGE_SIZE_BYTES:
+    if len(raw_bytes) > max_bytes:
+        max_mb = round(max_bytes / (1024 * 1024), 1)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Kích thước ảnh vượt quá giới hạn tối đa 3 MB.",
+            detail=f"Kích thước ảnh vượt quá giới hạn tối đa {max_mb:g} MB.",
         )
 
     if not _check_magic_bytes(raw_bytes):
@@ -235,6 +240,100 @@ class CloudinaryImageService:
             "bytes": result.get("bytes", img_meta.get("bytes")),
             "delivery_type": "upload",
         }
+
+    @classmethod
+    def upload_private_chat_image(
+        cls, sanitized_bytes: bytes, conversation_id: str, uploader_id: str
+    ) -> Dict[str, Any]:
+        """Upload sanitized WebP chat image as authenticated private Cloudinary asset."""
+        cls._configure()
+        folder = f"{settings.CLOUDINARY_FOLDER.rstrip('/')}/chat/{conversation_id[:16]}"
+        unique_name = f"msg_{uploader_id[:8]}_{secrets.token_hex(8)}"
+        result = cloudinary.uploader.upload(
+            io.BytesIO(sanitized_bytes),
+            folder=folder,
+            public_id=unique_name,
+            resource_type="image",
+            type="authenticated",
+            format="webp",
+            overwrite=False,
+        )
+        return {
+            "public_id": result["public_id"],
+            "version": str(result.get("version") or ""),
+            "format": result.get("format", "webp"),
+            "width": result.get("width"),
+            "height": result.get("height"),
+            "bytes": result.get("bytes"),
+            "delivery_type": "authenticated",
+        }
+
+    @classmethod
+    def upload_reader_document(cls, sanitized_bytes: bytes, user_id: str) -> Dict[str, Any]:
+        """Upload private reader verification document (authenticated delivery only)."""
+        cls._configure()
+        folder = f"{settings.CLOUDINARY_FOLDER.rstrip('/')}/reader_docs/{user_id[:16]}"
+        unique_name = f"doc_{secrets.token_hex(10)}"
+        result = cloudinary.uploader.upload(
+            io.BytesIO(sanitized_bytes),
+            folder=folder,
+            public_id=unique_name,
+            resource_type="image",
+            type="authenticated",
+            format="webp",
+            overwrite=False,
+        )
+        return {
+            "public_id": result["public_id"],
+            "version": str(result.get("version") or ""),
+            "format": result.get("format", "webp"),
+            "width": result.get("width"),
+            "height": result.get("height"),
+            "bytes": result.get("bytes"),
+            "delivery_type": "authenticated",
+        }
+
+    @classmethod
+    def upload_article_cover(cls, sanitized_bytes: bytes, author_id: str) -> Dict[str, Any]:
+        """Upload editorial News/Article cover image as public optimized CDN asset."""
+        cls._configure()
+        folder = f"{settings.CLOUDINARY_FOLDER.rstrip('/')}/articles"
+        unique_name = f"art_{author_id[:8]}_{secrets.token_hex(8)}"
+        result = cloudinary.uploader.upload(
+            io.BytesIO(sanitized_bytes),
+            folder=folder,
+            public_id=unique_name,
+            resource_type="image",
+            type="upload",
+            format="webp",
+            transformation=[{"quality": "auto", "width": 1600, "crop": "limit"}],
+            overwrite=False,
+        )
+        return {
+            "public_id": result["public_id"],
+            "version": str(result.get("version") or ""),
+            "url": result.get("secure_url") or cls.generate_public_url(result["public_id"], result.get("version")),
+            "width": result.get("width"),
+            "height": result.get("height"),
+            "bytes": result.get("bytes"),
+        }
+
+    @classmethod
+    def generate_signed_thumbnail_url(
+        cls, public_id: str, version: Optional[Any] = None, width: int = 480
+    ) -> str:
+        """Generate a signed Cloudinary thumbnail URL for private chat images (NEVER log URL)."""
+        cls._configure()
+        url, _ = cloudinary.utils.cloudinary_url(
+            public_id,
+            resource_type="image",
+            type="authenticated",
+            sign_url=True,
+            secure=True,
+            version=version or None,
+            transformation=[{"quality": "auto", "fetch_format": "auto", "width": width, "crop": "limit"}],
+        )
+        return url
 
     @classmethod
     def delete_image(cls, public_id: str, delivery_type: str = "authenticated") -> bool:

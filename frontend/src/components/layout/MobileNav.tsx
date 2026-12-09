@@ -24,6 +24,8 @@ import {
   Crown,
   MessageSquare,
   LogOut,
+  Newspaper,
+  Award,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
@@ -87,6 +89,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
       title: "KẾT NỐI CỘNG ĐỒNG",
       items: [
         { name: "Cộng đồng chia sẻ", href: "/community", icon: Users },
+        { name: "Tin tức & Kiến thức", href: "/news", icon: Newspaper },
         { name: "Tin nhắn & Bạn bè", href: "/messages", icon: MessageSquare },
       ],
     },
@@ -105,6 +108,9 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
       items: [
         { name: "Nâng cấp VIP", href: "/vip", icon: Crown, badge: user?.isVip ? "ACTIVE" : "VIP" },
         { name: "Hồ sơ cá nhân", href: "/profile", icon: User },
+        ...(user?.role === "USER"
+          ? [{ name: "Đăng ký trở thành Reader", href: "/become-reader", icon: Award, badge: "MỚI" }]
+          : []),
         { name: "Cài đặt & Quyền riêng tư", href: "/settings", icon: Settings },
       ],
     },

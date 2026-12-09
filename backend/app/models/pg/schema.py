@@ -286,6 +286,8 @@ class PGConsultationMessage(PGBase):
     sender_role = Column(String(20), nullable=False, default="USER")
     sender_name = Column(String(255), nullable=False, default="")
     content = Column(Text, nullable=False)
+    message_type = Column(String(32), nullable=False, default="TEXT", server_default="TEXT")
+    metadata_json = Column(JSONBCompat, nullable=True)
     is_read = Column(Boolean, nullable=False, default=False)
     read_at = Column(DateTime(timezone=True), nullable=True)
     legacy_mongo_id = Column(String(36), unique=True, index=True, nullable=True)
@@ -324,6 +326,8 @@ class PGDirectMessage(PGBase):
     sender_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     receiver_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     content = Column(Text, nullable=False)
+    message_type = Column(String(32), nullable=False, default="TEXT", server_default="TEXT")
+    metadata_json = Column(JSONBCompat, nullable=True)
     is_read = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
@@ -915,3 +919,282 @@ class PGWellnessPlanAdjustment(PGBase):
     ai_generated = Column(Boolean, nullable=False, default=False)
     confirmed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 16. NEWS & EDITORIAL ARTICLES (SEPARATE FROM COMMUNITY)
+# ============================================================
+
+class PGArticleCategory(PGBase):
+    __tablename__ = "article_categories"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    name = Column(String(120), nullable=False)
+    slug = Column(String(120), unique=True, index=True, nullable=False)
+    description = Column(Text, nullable=True)
+    display_order = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGArticle(PGBase):
+    __tablename__ = "articles"
+    __table_args__ = (
+        Index("ix_articles_status_published", "status", "published_at"),
+        Index("ix_articles_category_status", "category_id", "status"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    title = Column(String(255), nullable=False)
+    slug = Column(String(255), unique=True, index=True, nullable=False)
+    excerpt = Column(Text, nullable=False, default="")
+    content = Column(Text, nullable=False, default="")
+    cover_image_url = Column(Text, nullable=True)
+    category_id = Column(String(36), ForeignKey("article_categories.id", ondelete="SET NULL"), nullable=True)
+    author_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    author_name = Column(String(160), nullable=False, default="Ban Biên Tập Mind Trace AI")
+    status = Column(String(24), nullable=False, default="DRAFT")  # DRAFT | SCHEDULED | PUBLISHED
+    seo_title = Column(String(255), nullable=True)
+    meta_description = Column(String(320), nullable=True)
+    canonical_url = Column(String(500), nullable=True)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class PGArticleBookmark(PGBase):
+    __tablename__ = "article_bookmarks"
+    __table_args__ = (
+        UniqueConstraint("article_id", "user_id", name="uq_article_bookmark_user"),
+        Index("ix_article_bookmarks_user", "user_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    article_id = Column(String(36), ForeignKey("articles.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 17. READER APPLICATIONS & ADMIN REVIEW WORKFLOW
+# ============================================================
+
+class PGReaderApplication(PGBase):
+    __tablename__ = "reader_applications"
+    __table_args__ = (
+        Index("ix_reader_apps_user_status", "user_id", "status"),
+        Index("ix_reader_apps_status_created", "status", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider_type = Column(String(32), nullable=False, default="BOTH")  # TAROT_READER | NUMEROLOGY_READER | BOTH
+    display_name = Column(String(160), nullable=False, default="")
+    avatar_url = Column(Text, nullable=True)
+    bio = Column(Text, nullable=False, default="")
+    specializations_json = Column(JSONBCompat, nullable=False, default=list)
+    experience_years = Column(Integer, nullable=False, default=0)
+    skills_json = Column(JSONBCompat, nullable=False, default=list)
+    services_json = Column(JSONBCompat, nullable=False, default=list)
+    hourly_rate = Column(String(120), nullable=False, default="300.000 đ / phiên")
+    session_duration_minutes = Column(Integer, nullable=False, default=45)
+    available_slots_json = Column(JSONBCompat, nullable=False, default=list)
+    status = Column(String(24), nullable=False, default="DRAFT")  # DRAFT | PENDING | NEEDS_CHANGES | APPROVED | REJECTED
+    review_notes = Column(Text, nullable=True)
+    reviewed_by = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    submitted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGReaderApplicationDocument(PGBase):
+    __tablename__ = "reader_application_documents"
+    __table_args__ = (
+        Index("ix_reader_app_docs_app", "application_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    application_id = Column(String(36), ForeignKey("reader_applications.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    file_name = Column(String(255), nullable=False)
+    cloudinary_public_id = Column(String(255), nullable=False)
+    cloudinary_version = Column(String(64), nullable=True)
+    mime_type = Column(String(64), nullable=False, default="image/webp")
+    file_size = Column(Integer, nullable=False, default=0)
+    document_type = Column(String(48), nullable=False, default="portfolio")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGReaderReviewLog(PGBase):
+    __tablename__ = "reader_review_logs"
+    __table_args__ = (
+        Index("ix_reader_review_logs_app", "application_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    application_id = Column(String(36), ForeignKey("reader_applications.id", ondelete="CASCADE"), nullable=False)
+    actor_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_role = Column(String(32), nullable=False, default="ADMIN")
+    from_status = Column(String(24), nullable=False)
+    to_status = Column(String(24), nullable=False)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 18. COMPLETE 78-CARD TAROT ENGINE & IN-CHAT SPREADS
+# ============================================================
+
+class PGTarotDeck(PGBase):
+    __tablename__ = "tarot_decks"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    code = Column(String(64), unique=True, nullable=False)
+    name = Column(String(160), nullable=False)
+    description = Column(Text, nullable=True)
+    license_info = Column(String(255), nullable=False, default="Rider-Waite-Smith (1909 Public Domain)")
+    card_count = Column(Integer, nullable=False, default=78)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGTarotCard(PGBase):
+    __tablename__ = "tarot_cards"
+    __table_args__ = (
+        Index("ix_tarot_cards_deck_arcana", "deck_id", "arcana_type", "suit"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    deck_id = Column(String(36), ForeignKey("tarot_decks.id", ondelete="CASCADE"), nullable=False)
+    code = Column(String(64), unique=True, index=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    name_vi = Column(String(120), nullable=False)
+    arcana_type = Column(String(16), nullable=False)  # MAJOR | MINOR
+    suit = Column(String(24), nullable=True)  # WANDS | CUPS | SWORDS | PENTACLES | None
+    rank_number = Column(Integer, nullable=False)
+    rank_label = Column(String(32), nullable=False)
+    image_key = Column(String(160), nullable=False)
+    keywords_json = Column(JSONBCompat, nullable=False, default=list)
+    upright_meaning = Column(Text, nullable=False)
+    reversed_meaning = Column(Text, nullable=False)
+
+
+class PGTarotSpread(PGBase):
+    __tablename__ = "tarot_spreads"
+    __table_args__ = (
+        Index("ix_tarot_spreads_conv_created", "conversation_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    conversation_id = Column(String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), nullable=True)
+    initiator_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    initiator_role = Column(String(24), nullable=False, default="PROFESSIONAL")
+    target_user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    spread_type = Column(String(24), nullable=False, default="THREE_CARD")  # ONE_CARD | THREE_CARD | FIVE_CARD | CUSTOM
+    title = Column(String(180), nullable=False, default="Trải bài Tarot 3 lá")
+    question = Column(Text, nullable=True)
+    positions_json = Column(JSONBCompat, nullable=False, default=list)
+    allow_user_draw = Column(Boolean, nullable=False, default=True)
+    status = Column(String(24), nullable=False, default="AWAITING_DRAW")  # SHUFFLING | AWAITING_DRAW | REVEALED | COMPLETED
+    interpretation = Column(Text, nullable=True)
+    message_id = Column(String(36), ForeignKey("consultation_messages.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class PGTarotSpreadCard(PGBase):
+    __tablename__ = "tarot_spread_cards"
+    __table_args__ = (
+        UniqueConstraint("spread_id", "position_index", name="uq_tarot_spread_pos"),
+        UniqueConstraint("spread_id", "card_code", name="uq_tarot_spread_card"),
+        Index("ix_tarot_spread_cards_spread", "spread_id", "position_index"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    spread_id = Column(String(36), ForeignKey("tarot_spreads.id", ondelete="CASCADE"), nullable=False)
+    position_index = Column(Integer, nullable=False)
+    position_label = Column(String(120), nullable=False)
+    card_code = Column(String(64), nullable=False)
+    is_reversed = Column(Boolean, nullable=False, default=False)
+    drawn_by_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    drawn_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 19. IN-CHAT NUMEROLOGY REPORTS (WITH EXPLICIT CONSENT)
+# ============================================================
+
+class PGChatNumerologyReport(PGBase):
+    __tablename__ = "chat_numerology_reports"
+    __table_args__ = (
+        Index("ix_chat_num_reports_conv", "conversation_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    conversation_id = Column(String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), nullable=False)
+    requester_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    subject_user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    consent_granted = Column(Boolean, nullable=False, default=True)
+    full_name_used = Column(String(160), nullable=False)
+    birth_date_used = Column(String(16), nullable=False)  # YYYY-MM-DD
+    target_year = Column(Integer, nullable=False)
+    result_json = Column(JSONBCompat, nullable=False, default=dict)
+    interpretation = Column(Text, nullable=True)
+    message_id = Column(String(36), ForeignKey("consultation_messages.id", ondelete="SET NULL"), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+# ============================================================
+# 20. PROFESSIONAL CHAT UPGRADES (ATTACHMENTS, REACTIONS, RECEIPTS)
+# ============================================================
+
+class PGMessageAttachment(PGBase):
+    __tablename__ = "message_attachments"
+    __table_args__ = (
+        Index("ix_msg_attachments_message", "message_id"),
+        Index("ix_msg_attachments_conv_created", "conversation_id", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    message_id = Column(String(36), ForeignKey("consultation_messages.id", ondelete="CASCADE"), nullable=True)
+    conversation_id = Column(String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), nullable=False)
+    uploader_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    cloudinary_public_id = Column(String(255), nullable=False)
+    cloudinary_version = Column(String(64), nullable=True)
+    resource_type = Column(String(32), nullable=False, default="image")
+    mime_type = Column(String(64), nullable=False, default="image/webp")
+    file_size = Column(Integer, nullable=False, default=0)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGMessageReaction(PGBase):
+    __tablename__ = "message_reactions"
+    __table_args__ = (
+        UniqueConstraint("message_id", "user_id", "reaction_type", name="uq_msg_reaction_user_type"),
+        Index("ix_msg_reactions_message", "message_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    message_id = Column(String(36), ForeignKey("consultation_messages.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reaction_type = Column(String(24), nullable=False, default="HEART")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class PGConversationReadReceipt(PGBase):
+    __tablename__ = "conversation_read_receipts"
+    __table_args__ = (
+        Index("ix_conv_read_receipts_conv", "conversation_id"),
+    )
+
+    conversation_id = Column(
+        String(36), ForeignKey("consultation_conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_read_message_id = Column(String(36), nullable=True)
+    last_read_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)

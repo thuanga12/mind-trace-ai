@@ -23,7 +23,9 @@ import {
   Crown,
   ShieldAlert,
   ArrowUpRight,
-  MessageSquare
+  MessageSquare,
+  Newspaper,
+  Award,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useUserTheme } from "@/features/theme/ThemeContext";
@@ -95,6 +97,7 @@ export function Sidebar() {
       title: "KẾT NỐI CỘNG ĐỒNG",
       items: [
         { name: "Cộng đồng chia sẻ", href: "/community", icon: Users },
+        { name: "Tin tức & Kiến thức", href: "/news", icon: Newspaper },
         {
           name: "Tin nhắn & Bạn bè",
           href: "/messages",
@@ -143,6 +146,9 @@ export function Sidebar() {
               : "bg-[#FFCB24] text-black",
         },
         { name: "Hồ sơ cá nhân", href: "/profile", icon: User },
+        ...(user?.role === "USER"
+          ? [{ name: "Đăng ký trở thành Reader", href: "/become-reader", icon: Award, badge: "MỚI", badgeColor: isLight ? "bg-[#E9DFC3] text-[#5C4917]" : "bg-[#FFCB24]/20 text-[#FFCB24]" }]
+          : []),
         { name: "Cài đặt & Quyền riêng tư", href: "/settings", icon: Settings },
       ],
     },

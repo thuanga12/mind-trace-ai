@@ -20,7 +20,9 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     pathname === "/" ||
     pathname === "/tarot/daily" ||
     pathname === "/knowledge" ||
-    pathname.startsWith("/knowledge/");
+    pathname.startsWith("/knowledge/") ||
+    pathname === "/news" ||
+    pathname.startsWith("/news/");
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isAdminPage = pathname.startsWith("/admin");
   const isProfessionalPage = pathname.startsWith("/professional");
