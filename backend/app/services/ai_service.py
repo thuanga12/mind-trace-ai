@@ -94,8 +94,8 @@ class AIService:
                 "model": "safety-protocol",
             }
 
-        # Step 2: Validate server-side Gemini API key (strip accidental spaces/quotes from dashboard paste)
-        api_key = (settings.GEMINI_API_KEY or "").strip().strip('"').strip("'")
+        # Step 2: Validate server-side Gemini API key (accepts GEMINI_API_KEY or fallback AI_API_KEY)
+        api_key = (settings.GEMINI_API_KEY or settings.AI_API_KEY or "").strip().strip('"').strip("'")
         if not api_key:
             logger.error("Gemini chat rejected: GEMINI_API_KEY is not configured.")
             raise AIServiceError(
