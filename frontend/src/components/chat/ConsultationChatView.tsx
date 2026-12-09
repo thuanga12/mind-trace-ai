@@ -76,6 +76,7 @@ interface TarotSpreadCardItem {
   name_vi: string;
   arcana_type: string;
   suit?: string | null;
+  rank_number?: number;
   rank_label: string;
   is_reversed: boolean;
   active_meaning: string;
@@ -118,6 +119,44 @@ interface ConsultationChatViewProps {
 const QUICK_EMOJIS = ["😊", "🙏", "💛", "🌿", "✨", "😌", "👍", "🤝", "🌙", "💬", "❤️", "🌈"];
 const MAX_CHAT_IMAGES = 5;
 const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function getDateKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatMessengerDateSeparator(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const todayKey = getDateKey(now.toISOString());
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = getDateKey(yesterday.toISOString());
+  const msgKey = getDateKey(iso);
+
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  const datePart = `${dd}/${mm}/${yyyy}`;
+
+  if (msgKey === todayKey) return `Hôm nay • ${datePart}`;
+  if (msgKey === yesterdayKey) return `Hôm qua • ${datePart}`;
+  const weekdays = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  return `${weekdays[d.getDay()]}, ${datePart}`;
+}
+
+function formatFullDateTimeVi(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+}
 
 export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
   const { user } = useAuth();
@@ -756,13 +795,24 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
                     Bắt đầu cuộc trò chuyện bằng tin nhắn, ảnh, trải bài Tarot 78 lá hoặc Thần số học.
                   </div>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, msgIdx) => {
                     const isMe = msg.sender_id === user?.id;
                     const spread: TarotSpreadData | undefined = msg.metadata?.spread;
                     const numMeta = msg.metadata;
+                    const currDateKey = getDateKey(msg.created_at);
+                    const prevDateKey = msgIdx > 0 ? getDateKey(messages[msgIdx - 1].created_at) : "";
+                    const showDateDivider = currDateKey && currDateKey !== prevDateKey;
 
                     return (
-                      <div key={msg.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
+                      <React.Fragment key={msg.id}>
+                        {showDateDivider && (
+                          <div className="flex items-center justify-center my-3">
+                            <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-[#EEF3F0] dark:bg-[#211B38] text-[#5E6A65] dark:text-[#A6A0BF] border border-[#DCE7E1]/80 dark:border-[#302848] shadow-2xs">
+                              {formatMessengerDateSeparator(msg.created_at)}
+                            </span>
+                          </div>
+                        )}
+                      <div className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                         <div className={`group relative max-w-[92%] sm:max-w-[78%] flex items-end gap-1.5 ${isMe ? "flex-row-reverse" : "flex-row"}`}>
                           {/* Message Bubble */}
                           <div
@@ -810,24 +860,24 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
                                     <p className="text-[11px] opacity-85">Câu hỏi: {spread.question}</p>
                                   )}
                                 </div>
-                                <div className="flex flex-wrap gap-2.5">
+                                <div className="flex flex-wrap gap-3">
                                   {spread.cards.map((card) => (
-                                    <div key={card.card_code} className="space-y-1 max-w-[130px]">
+                                    <div key={card.card_code} className="space-y-1 max-w-[140px]">
                                       <p className="text-[10px] font-semibold opacity-85 truncate">
                                         {card.position_index + 1}. {card.position_label}
                                       </p>
                                       <TarotCardSvg
+                                        cardCode={card.card_code}
                                         name={card.name}
                                         nameVi={card.name_vi}
                                         arcanaType={card.arcana_type}
                                         suit={card.suit}
+                                        rankNumber={card.rank_number}
                                         rankLabel={card.rank_label}
                                         isReversed={card.is_reversed}
                                         compact
+                                        onPreview={(url) => setLightboxUrl(url)}
                                       />
-                                      <p className="text-[10px] font-semibold">
-                                        {card.is_reversed ? "Ngược" : "Xuôi"}
-                                      </p>
                                       <p className="text-[10px] opacity-85 leading-snug">{card.active_meaning}</p>
                                     </div>
                                   ))}
@@ -957,7 +1007,7 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
 
                         {/* Status / Read Receipt & Retry */}
                         <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[#7A847D] px-1">
-                          <span>
+                          <span title={formatFullDateTimeVi(msg.created_at)}>
                             {new Date(msg.created_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
                           </span>
                           {isMe && msg.status === "SENDING" && (
@@ -992,6 +1042,7 @@ export function ConsultationChatView({ portal }: ConsultationChatViewProps) {
                           )}
                         </div>
                       </div>
+                      </React.Fragment>
                     );
                   })
                 )}
