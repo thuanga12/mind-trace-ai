@@ -204,17 +204,22 @@ export interface CommunityPost {
   comments?: CommunityComment[];
 }
 
+export type ProviderType = "TAROT_READER" | "NUMEROLOGY_READER" | "BOTH";
+
 export interface Professional {
   id: string;
   fullName: string;
   title: string;
+  providerType?: ProviderType;
   avatarUrl: string;
   specializations: string[];
   experienceYears: number;
   rating: number;
   reviewsCount: number;
   hourlyRate: string;
+  sessionDurationMinutes?: number;
   isVerified: boolean;
+  moderationStatus?: "pending" | "approved" | "rejected" | "hidden";
   isDemonstrationData: boolean;
   bio: string;
   credentials: string[];
@@ -228,7 +233,9 @@ export interface Appointment {
   professionalTitle?: string;
   scheduledTime: string;
   format: "online_video" | "voice_call" | "chat";
-  status: "pending" | "confirmed" | "completed" | "cancelled";
+  serviceCategory?: "TAROT_NUMEROLOGY" | "LEGACY_CONSULTATION";
+  serviceType?: "TAROT" | "NUMEROLOGY" | "BOTH" | "LEGACY_MENTAL_HEALTH";
+  status: "pending" | "confirmed" | "completed" | "cancelled" | "rejected";
   notes?: string;
   isDemonstrationData?: boolean;
   is_demonstration_data?: boolean;

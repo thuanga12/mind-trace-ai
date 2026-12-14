@@ -114,7 +114,12 @@ async def create_vip_order(
     req: VIPCheckoutRequest = VIPCheckoutRequest(),
     current_user: MongoUser = Depends(get_current_user),
 ):
-    """Create a pending VIP order in MongoDB Atlas. Price & duration are determined strictly by server config."""
+    """Create a pending VIP order. Blocked until real payment gateway is enabled (PAYMENTS_ENABLED=True)."""
+    if not settings.PAYMENTS_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Tính năng thanh toán VIP đang tạm khóa để hoàn thiện cổng thanh toán chính thức. Hệ thống không tự kích hoạt VIP khi chưa có giao dịch hợp lệ.",
+        )
     db = MongoDBManager.get_db()
     now = datetime.utcnow().replace(microsecond=0)
 

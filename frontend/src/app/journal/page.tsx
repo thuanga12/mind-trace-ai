@@ -81,7 +81,7 @@ export default function JournalPage() {
       }
     } catch {
       setIsUsingApi(false);
-      setErrorMsg("Lỗi kết nối đến máy chủ MongoDB Atlas.");
+      setErrorMsg("Lỗi kết nối đến máy chủ.");
     } finally {
       setIsLoading(false);
     }
@@ -129,7 +129,7 @@ export default function JournalPage() {
       const res = await fetchWithAuth(`/api/v1/journals/${id}`, { method: "DELETE" });
       if (res.ok) {
         setEntries((prev) => prev.filter((e) => e.id !== id));
-        setFeedbackMsg("Đã xóa bài nhật ký thành công khỏi MongoDB Atlas.");
+        setFeedbackMsg("Đã xóa bài nhật ký thành công khỏi hệ thống.");
       } else {
         const err = await res.json().catch(() => null);
         alert(err?.detail || "Không thể xóa bài nhật ký.");
@@ -203,7 +203,7 @@ export default function JournalPage() {
       return;
     }
 
-    // Authenticated: Persist strictly into MongoDB Atlas
+    // Authenticated: Persist strictly into hệ thống
     try {
       if (editingId) {
         const res = await fetchWithAuth(`/api/v1/journals/${editingId}`, {
@@ -230,7 +230,7 @@ export default function JournalPage() {
                 : item
             )
           );
-          setFeedbackMsg("Đã cập nhật bài nhật ký trên MongoDB Atlas.");
+          setFeedbackMsg("Đã cập nhật bài nhật ký trên hệ thống.");
           setIsWriting(false);
         } else {
           const err = await res.json().catch(() => null);
@@ -256,7 +256,7 @@ export default function JournalPage() {
             updatedAt: created.updated_at,
           };
           setEntries((prev) => [newEntry, ...prev]);
-          setFeedbackMsg("Đã lưu thành công bài nhật ký mới vào cơ sở dữ liệu MongoDB Atlas.");
+          setFeedbackMsg("Đã lưu thành công bài nhật ký mới vào hệ thống.");
           setIsWriting(false);
         } else {
           const err = await res.json().catch(() => null);
@@ -304,7 +304,7 @@ export default function JournalPage() {
             }`}
           >
             <Server className="w-3 h-3" />
-            <span>{isUsingApi ? "MongoDB Atlas: Đã kết nối" : "Chế độ xem mẫu (Demo)"}</span>
+            <span>{isUsingApi ? "Dữ liệu: Đã kết nối" : "Chế độ xem mẫu (Demo)"}</span>
           </span>
 
           <button
@@ -325,7 +325,7 @@ export default function JournalPage() {
             <Lock className="w-5 h-5 text-[#FFCB24] flex-shrink-0" />
             <div className="text-xs text-[#A6A0BF]">
               <span className="font-bold text-[#F7F5FF]">Quyền riêng tư nhật ký: </span>
-              Bạn đang ở chế độ xem khách. Đăng nhập để đồng bộ và lưu trữ bảo mật lên MongoDB Atlas.
+              Bạn đang ở chế độ xem khách. Đăng nhập để đồng bộ và lưu trữ bảo mật trên hệ thống.
             </div>
           </div>
           <button
@@ -507,7 +507,7 @@ export default function JournalPage() {
       {isLoading && (
         <div className="astra-card p-8 text-center text-xs text-[#A6A0BF] flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin text-[#6457E8]" />
-          <span>Đang đồng bộ nhật ký từ MongoDB Atlas...</span>
+          <span>Đang đồng bộ nhật ký từ hệ thống...</span>
         </div>
       )}
 

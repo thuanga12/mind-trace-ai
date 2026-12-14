@@ -20,6 +20,8 @@ import {
   Shield,
   ExternalLink,
   MessageCircle,
+  Newspaper,
+  FileCheck2,
 } from "lucide-react";
 import { adminApi } from "@/lib/adminApi";
 
@@ -56,6 +58,18 @@ export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
       icon: ShieldAlert,
       badge: pendingReports > 0 ? `${pendingReports}` : null,
       badgeColor: "bg-[#FF4D8D] text-white",
+    },
+    {
+      title: "Quản lý bài viết",
+      href: "/admin/articles",
+      icon: Newspaper,
+      badge: null,
+    },
+    {
+      title: "Đơn đăng ký Reader",
+      href: "/admin/reader-applications",
+      icon: FileCheck2,
+      badge: null,
     },
     {
       title: "Chuyên gia tư vấn",

@@ -18,19 +18,19 @@ export function ProfessionalNavbar({ onToggleMobileMenu }: ProfessionalNavbarPro
   const getBreadcrumb = () => {
     switch (pathname) {
       case "/professional":
-        return "Tổng quan & Thống kê";
+        return "Tổng quan & Thống kê hoạt động";
       case "/professional/profile":
-        return "Hồ sơ chuyên môn & Bằng cấp";
+        return "Hồ sơ Reader & Dịch vụ";
       case "/professional/schedule":
-        return "Quản lý Lịch làm việc & Khung giờ";
+        return "Khung giờ còn trống & Lịch làm việc";
       case "/professional/appointments":
-        return "Quản lý Lịch hẹn & Phiên tham vấn";
+        return "Lịch xem Tarot & Thần số học";
       case "/professional/clients":
-        return "Danh sách Khách hàng & Ghi chú phiên";
+        return "Danh sách khách đặt lịch";
       case "/professional/chat":
-        return "Tin nhắn Khách hàng 1-1";
+        return "Tin nhắn của khách 1-1";
       default:
-        return "Cổng Chuyên Gia";
+        return "Cổng Reader (Tarot & Thần số học)";
     }
   };
 
@@ -66,29 +66,37 @@ export function ProfessionalNavbar({ onToggleMobileMenu }: ProfessionalNavbarPro
         {/* Verification Status Pill */}
         <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--surface-secondary)] border border-[var(--border)] text-[11px] text-[var(--text-secondary)]">
           <span className="w-2 h-2 rounded-full bg-[var(--primary)]" />
-          <span>Sẵn sàng nhận tư vấn</span>
+          <span>Sẵn sàng nhận lịch xem</span>
         </div>
 
         {/* Pro Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--soft-blue)] border border-[var(--border)] text-[var(--soft-blue-text)] text-[10px] font-bold tracking-wider uppercase">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>CHUYÊN GIA</span>
+          <span>READER</span>
         </div>
 
         {/* User Card & Logout */}
         <div className="flex items-center gap-2 pl-2 border-l border-[#302848]">
           <Link
             href="/professional/profile"
-            className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#171329] transition-colors"
+            className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--surface-secondary)] transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-[#6457E8] to-[#49C8DC] flex items-center justify-center text-white text-xs font-bold">
-              {user?.fullName ? user.fullName[0].toUpperCase() : "P"}
+            <div className="w-8 h-8 rounded-full overflow-hidden border border-[#548E84]/40 bg-gradient-to-tr from-[#6457E8] to-[#49C8DC] flex items-center justify-center text-white text-xs font-bold shrink-0">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.fullName || "Reader"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{user?.fullName ? user.fullName[0].toUpperCase() : "R"}</span>
+              )}
             </div>
             <div className="hidden md:block text-left">
-              <p className="text-xs font-medium text-[#F7F5FF] leading-tight truncate max-w-[120px]">
-                {user?.fullName || "Chuyên gia"}
+              <p className="text-xs font-medium text-[var(--text-primary)] leading-tight truncate max-w-[120px]">
+                {user?.fullName || "Reader"}
               </p>
-              <p className="text-[10px] text-[#716A8E] truncate max-w-[120px]">{user?.email}</p>
+              <p className="text-[10px] text-[var(--text-secondary)] truncate max-w-[120px]">{user?.email}</p>
             </div>
           </Link>
           <button

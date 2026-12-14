@@ -2,9 +2,11 @@ from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, MongoUser
+from app.core.deps import get_current_user, get_db, is_pg_backend, MongoUser
 from app.core.mongodb import MongoDBManager
+from app.repositories.dashboard_repository import PGDashboardRepository
 from app.schemas.schemas import EmotionCheckinCreate, EmotionCheckinOut
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard Analytics"])
@@ -14,7 +16,10 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard Analytics"])
 async def get_overview(
     days: int = Query(7, ge=1, le=90),
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        return PGDashboardRepository.get_overview(db, current_user.id, days=days)
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:
@@ -114,11 +119,45 @@ async def get_overview(
     }
 
 
+@router.get("/checkin-status")
+async def get_checkin_status(
+    current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return PGDashboardRepository.get_today_checkin_quota(db, current_user.id)
+
+
 @router.post("/checkin", response_model=EmotionCheckinOut, status_code=status.HTTP_201_CREATED)
 async def record_checkin(
     checkin_in: EmotionCheckinCreate,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        quota = PGDashboardRepository.get_today_checkin_quota(db, current_user.id)
+        if not quota["can_checkin_now"]:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=quota["reason_vi"] or "Bạn đã điểm danh trong khung giờ này rồi.",
+            )
+        row = PGDashboardRepository.record_checkin(
+            db,
+            user_id=current_user.id,
+            mood_score=checkin_in.mood_score,
+            mood_label=checkin_in.mood_label,
+            energy_level=checkin_in.energy_level,
+            note=checkin_in.note,
+            tags=checkin_in.tags,
+        )
+        return EmotionCheckinOut(
+            id=row.id,
+            mood_score=row.mood_score,
+            mood_label=row.mood_label,
+            energy_level=row.energy_level,
+            note=row.note,
+            created_at=row.created_at,
+        )
+
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:
@@ -160,7 +199,21 @@ async def record_checkin(
 async def list_checkins(
     limit: int = 30,
     current_user: MongoUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    if is_pg_backend():
+        rows = PGDashboardRepository.list_checkins(db, current_user.id, limit=limit)
+        return [
+            EmotionCheckinOut(
+                id=r.id,
+                mood_score=r.mood_score,
+                mood_label=r.mood_label,
+                energy_level=r.energy_level,
+                note=r.note,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception:

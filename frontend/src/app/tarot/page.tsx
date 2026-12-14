@@ -65,11 +65,14 @@ export default function TarotPage() {
   const { user, isAuthenticated } = useAuth();
   const isVip = Boolean(user?.isVip);
 
-  const [mode, setMode] = useState<"daily" | "single" | "three" | "five">("single");
+  const [mode, setMode] = useState<"daily" | "single" | "five">("single");
   const [vipTopic, setVipTopic] = useState<"love" | "career" | "growth">("growth");
   const [userQuestion, setUserQuestion] = useState("");
 
   const [drawnCards, setDrawnCards] = useState<DrawnCardItem[]>([]);
+  const [pendingCards, setPendingCards] = useState<DrawnCardItem[]>([]);
+  const [drawStage, setDrawStage] = useState<"idle" | "shuffling" | "picking" | "revealed">("idle");
+  const [pickedFanIndices, setPickedFanIndices] = useState<number[]>([]);
   const [reflectionGuidance, setReflectionGuidance] = useState<string>("");
   const [synthesisText, setSynthesisText] = useState<string | null>(null);
   const [resultTopicLabel, setResultTopicLabel] = useState<string | null>(null);
@@ -112,6 +115,10 @@ export default function TarotPage() {
 
   const handleDrawCards = async () => {
     setIsDrawing(true);
+    setDrawStage("shuffling");
+    setDrawnCards([]);
+    setPendingCards([]);
+    setPickedFanIndices([]);
     setDrawError(null);
     setSavedSuccessMsg(null);
     setSavedErrorMsg(null);
@@ -128,10 +135,14 @@ export default function TarotPage() {
         payload.topic = vipTopic;
       }
 
-      const res = await fetchWithAuth(endpoint, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      // Run real API request in parallel with minimum 900ms calm shuffle animation
+      const [res] = await Promise.all([
+        fetchWithAuth(endpoint, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }),
+        new Promise((resolve) => setTimeout(resolve, 900)),
+      ]);
 
       if (res.ok) {
         const data = await res.json();
@@ -151,19 +162,42 @@ export default function TarotPage() {
           positionMeaning: c.position_meaning || undefined,
         }));
 
-        setDrawnCards(mappedCards);
+        setPendingCards(mappedCards);
         setReflectionGuidance(data.reflection_guidance || "");
         setSynthesisText(data.synthesis || data.advanced_interpretation || null);
         setResultTopicLabel(data.topic_label_vi || null);
+        setDrawStage("picking");
       } else {
         const err = await res.json().catch(() => ({}));
         setDrawError(err.detail || "Không thể thực hiện trải bài. Vui lòng thử lại.");
+        setDrawStage("idle");
       }
     } catch {
       setDrawError("Lỗi kết nối máy chủ khi rút bài Tarot.");
+      setDrawStage("idle");
     } finally {
       setIsDrawing(false);
     }
+  };
+
+  const handlePickFanCard = (fanIndex: number) => {
+    if (drawStage !== "picking" || pickedFanIndices.includes(fanIndex)) return;
+    const needed = pendingCards.length || 1;
+    const nextPicked = [...pickedFanIndices, fanIndex];
+    setPickedFanIndices(nextPicked);
+
+    if (nextPicked.length >= needed) {
+      setTimeout(() => {
+        setDrawnCards(pendingCards);
+        setDrawStage("revealed");
+      }, 320);
+    }
+  };
+
+  const handleRevealAllNow = () => {
+    if (pendingCards.length === 0) return;
+    setDrawnCards(pendingCards);
+    setDrawStage("revealed");
   };
 
   const handleSaveReading = async () => {
@@ -262,17 +296,16 @@ export default function TarotPage() {
           <p className="font-semibold text-[#FFCB24] mb-0.5">QUY ƯỚC & GIỚI HẠN CHIÊM NGHIỆM:</p>
           Tarot nằm trong mục <strong>Khám phá bản thân</strong>, được diễn giải hoàn toàn theo hướng{" "}
           <strong>giải trí và gợi mở tự suy ngẫm</strong>. Kết quả rút bài{" "}
-          <strong>tuyệt đối độc lập với điểm sàng lọc lâm sàng</strong> (PHQ-9/GAD-7) và dữ liệu sức khỏe tinh thần.
+          <strong>tuyệt đối độc lập với điểm sàng lọc lâm sàng</strong> (DASS-21) và dữ liệu sức khỏe tinh thần.
         </div>
       </div>
 
-      {/* Mode Selector */}
+      {/* Mode Selector (3 modes — removed 3-card spread) */}
       <div className="astra-card p-6 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
             { id: "daily", label: "Lá bài trong ngày", desc: "Miễn phí • 1 lá truyền cảm hứng", vip: false },
             { id: "single", label: "Trải bài 1 lá", desc: "Miễn phí • Góc nhìn phản chiếu", vip: false },
-            { id: "three", label: "Trải bài 3 lá", desc: "Miễn phí • 3 lá khác nhau", vip: false },
             { id: "five", label: "Trải bài chuyên sâu · VIP", desc: "5 lá theo chủ đề + Tổng hợp liên hệ", vip: true },
           ].map((m) => {
             const isSelected = mode === m.id;
@@ -282,6 +315,9 @@ export default function TarotPage() {
                 onClick={() => {
                   setMode(m.id as any);
                   setDrawnCards([]);
+                  setPendingCards([]);
+                  setPickedFanIndices([]);
+                  setDrawStage("idle");
                   setSynthesisText(null);
                   setResultTopicLabel(null);
                   setDrawError(null);
@@ -431,8 +467,8 @@ export default function TarotPage() {
                   <Eye className="w-4 h-4" />
                   <span>
                     {mode === "five"
-                      ? "Bắt đầu Trải bài Chuyên sâu 5 lá (VIP)"
-                      : "Bắt đầu rút bài qua FastAPI"}
+                      ? "Xào bài & Trải 5 lá Chuyên sâu (VIP)"
+                      : "Xào bài & Rút lá bài"}
                   </span>
                 </>
               )}
@@ -441,9 +477,144 @@ export default function TarotPage() {
         )}
       </div>
 
+      {/* Interactive Shuffle & Fan-Pick Animation Stage */}
+      {(drawStage === "shuffling" || drawStage === "picking") && (
+        <div className="astra-card p-6 sm:p-8 text-center space-y-5 overflow-hidden">
+          <style>{`
+            @keyframes tarotShuffleLeft {
+              0%, 100% { transform: translateX(0) rotate(0deg); }
+              50% { transform: translateX(-34px) rotate(-9deg); }
+            }
+            @keyframes tarotShuffleRight {
+              0%, 100% { transform: translateX(0) rotate(0deg); }
+              50% { transform: translateX(34px) rotate(9deg); }
+            }
+            @keyframes tarotCardFlipIn {
+              0% { opacity: 0; transform: perspective(900px) rotateY(90deg) scale(0.92); }
+              100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+            }
+          `}</style>
+
+          {drawStage === "shuffling" ? (
+            <div className="py-6 flex flex-col items-center gap-5">
+              <div className="relative w-36 h-52 flex items-center justify-center">
+                <div
+                  className="absolute w-28 h-44 rounded-2xl border-2 border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] shadow-lg flex items-center justify-center"
+                  style={{ animation: "tarotShuffleLeft 0.55s ease-in-out infinite" }}
+                >
+                  <div className="w-12 h-12 rounded-full bg-[#F7F4EC]/95 p-1.5 shadow-sm flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
+                </div>
+                <div
+                  className="absolute w-28 h-44 rounded-2xl border-2 border-[#8DBDDC]/70 bg-gradient-to-br from-[#244F68] via-[#326F65] to-[#548F84] shadow-lg flex items-center justify-center"
+                  style={{ animation: "tarotShuffleRight 0.55s ease-in-out infinite" }}
+                >
+                  <div className="w-12 h-12 rounded-full bg-[#F7F4EC]/95 p-1.5 shadow-sm flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
+                </div>
+                <div className="relative w-28 h-44 rounded-2xl border-2 border-[#FFCB24]/60 bg-gradient-to-br from-[#326F65] to-[#1E3634] shadow-xl flex flex-col items-center justify-center gap-2">
+                  <div className="w-14 h-14 rounded-full bg-[#F7F4EC] p-2 shadow-md flex items-center justify-center">
+                    <img src="/branding/logotachnen.png" alt="Mind Trace AI" className="w-full h-full object-contain" />
+                  </div>
+                  <span className="text-[9px] font-semibold tracking-widest text-[#F7F4EC]/90 uppercase">
+                    Mind Trace
+                  </span>
+                </div>
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Đang xào bộ bài... Hãy hít thở chậm và nghĩ về điều bạn muốn chiêm nghiệm
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5 py-2">
+              <div>
+                <p className="text-base font-bold text-[var(--text-primary)]">
+                  Hãy chạm để chọn {pendingCards.length === 5 ? `5 lá bài (${pickedFanIndices.length}/5)` : "1 lá bài"} bạn thấy kết nối nhất
+                </p>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  Bộ bài được chọn lọc theo hướng trung lập, tích cực và nâng đỡ tinh thần — hoàn toàn không có lá tiêu cực.
+                </p>
+              </div>
+
+              {/* Full Interactive Curved Spread with Brand Logo on Card Backs */}
+              <div className="w-full overflow-x-auto pt-6 pb-4 px-2 space-y-2">
+                {[0, 1].map((rowIdx) => (
+                  <div
+                    key={rowIdx}
+                    className="flex items-center justify-center min-w-[640px] -space-x-10 sm:-space-x-9 lg:-space-x-8 mx-auto pt-2 pb-3"
+                  >
+                    {Array.from({ length: 18 }, (_, colIdx) => {
+                      const idx = rowIdx * 18 + colIdx;
+                      const mid = 8.5;
+                      const offset = colIdx - mid;
+                      const angle = offset * 2.2;
+                      const lift = Math.abs(offset) * Math.abs(offset) * 0.35;
+                      const isPicked = pickedFanIndices.includes(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => handlePickFanCard(idx)}
+                          disabled={isPicked}
+                          aria-label="Chọn một lá bài Tarot"
+                          style={{
+                            transform: isPicked
+                              ? `translateY(-24px) rotate(${angle}deg) scale(1.08)`
+                              : `translateY(${lift}px) rotate(${angle}deg)`,
+                          }}
+                          className={`w-14 h-24 sm:w-16 sm:h-28 rounded-xl border-2 transition-all duration-300 flex flex-col items-center justify-center shadow-md cursor-pointer focus:outline-none shrink-0 ${
+                            isPicked
+                              ? "border-[#FFCB24] bg-gradient-to-br from-[#326F65] to-[#244F68] ring-4 ring-[#FFCB24]/30 z-30"
+                              : "border-[#548F84]/60 bg-gradient-to-br from-[#28594F] via-[#326F65] to-[#244F68] hover:-translate-y-5 hover:scale-110 hover:border-[#FFCB24] hover:shadow-xl hover:z-30"
+                          }`}
+                        >
+                          <div className="w-[82%] h-[84%] rounded-lg border border-[#F7F4EC]/30 flex items-center justify-center">
+                            <div
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#F7F4EC]/95 p-1 flex items-center justify-center shadow-sm transition-transform ${
+                                isPicked ? "scale-110 ring-2 ring-[#FFCB24]" : ""
+                              }`}
+                            >
+                              <img
+                                src="/branding/logotachnen.png"
+                                alt="Mind Trace AI"
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+
+              {pendingCards.length > 1 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleRevealAllNow}
+                    className="text-xs font-semibold underline text-[var(--primary)] hover:opacity-80"
+                  >
+                    Lật mở nhanh cả {pendingCards.length} lá ngay
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Cards Display Grid */}
       {drawnCards.length > 0 && (
         <div className="space-y-6 animate-in fade-in duration-500">
+          <style>{`
+            @keyframes tarotCardFlipIn {
+              0% { opacity: 0; transform: perspective(900px) rotateY(90deg) scale(0.92); }
+              100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+            }
+          `}</style>
           {resultTopicLabel && (
             <div className="flex items-center justify-center">
               <span className="px-4 py-1.5 rounded-full bg-[#FFCB24]/15 border border-[#FFCB24]/40 text-xs font-bold text-[#FFCB24] flex items-center gap-1.5">
@@ -456,13 +627,17 @@ export default function TarotPage() {
             className={`grid gap-5 ${
               drawnCards.length === 5
                 ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-                : drawnCards.length === 3
-                  ? "grid-cols-1 md:grid-cols-3"
-                  : "grid-cols-1 max-w-md mx-auto"
+                : "grid-cols-1 max-w-md mx-auto"
             }`}
           >
             {drawnCards.map((item, idx) => (
-              <div key={idx} className="astra-card p-5 flex flex-col items-center text-center space-y-3.5">
+              <div
+                key={idx}
+                style={{
+                  animation: `tarotCardFlipIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 120}ms both`,
+                }}
+                className="astra-card p-5 flex flex-col items-center text-center space-y-3.5"
+              >
                 <span className="text-[11px] font-bold text-[#FFCB24] uppercase tracking-wider">
                   {item.position}
                 </span>
@@ -557,7 +732,7 @@ export default function TarotPage() {
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang lưu lên MongoDB Atlas...</span>
+                    <span>Đang lưu dữ liệu...</span>
                   </>
                 ) : (
                   <>
@@ -587,7 +762,7 @@ export default function TarotPage() {
           {isLoadingHistory ? (
             <div className="text-center py-6">
               <Loader2 className="w-6 h-6 text-[#FFCB24] animate-spin mx-auto" />
-              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử từ Atlas...</p>
+              <p className="text-xs text-[#A6A0BF] mt-2">Đang tải lịch sử...</p>
             </div>
           ) : historyList.length === 0 ? (
             <p className="text-xs text-[#716A8E] italic text-center py-4">

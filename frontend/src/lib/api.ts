@@ -22,13 +22,68 @@ export function getAuthHeaders(extraHeaders?: HeadersInit): HeadersInit {
   return headers;
 }
 
+const CONFIGURED_API_URL = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
+const IS_LOCAL_API =
+  !CONFIGURED_API_URL ||
+  CONFIGURED_API_URL.includes("://localhost") ||
+  CONFIGURED_API_URL.includes("://127.0.0.1");
+
+/**
+ * Resolve API URL safely across local dev and Cloudflare production/staging:
+ * - Local dev: keeps relative `/api/v1/...` (handled by Next.js rewrite proxy).
+ * - Deployed (non-localhost NEXT_PUBLIC_API_URL): calls the real HTTPS backend directly.
+ */
+export function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (!IS_LOCAL_API && url.startsWith("/")) {
+    return `${CONFIGURED_API_URL}${url}`;
+  }
+  return url;
+}
+
+const SLOW_REQUEST_THRESHOLD_MS = 3500;
+let slowListeners = new Set<(isWakingUp: boolean) => void>();
+let activeSlowCount = 0;
+
+export function subscribeSlowBackend(listener: (isWakingUp: boolean) => void): () => void {
+  slowListeners.add(listener);
+  listener(activeSlowCount > 0);
+  return () => {
+    slowListeners.delete(listener);
+  };
+}
+
+function notifySlowListeners() {
+  const waking = activeSlowCount > 0;
+  slowListeners.forEach((fn) => fn(waking));
+}
+
 export async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
   const headers = getAuthHeaders(options.headers);
-  return fetch(url, {
-    ...options,
-    headers,
-    credentials: "include", // send cookies alongside
-  });
+  let markedSlow = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  if (typeof window !== "undefined") {
+    timer = setTimeout(() => {
+      markedSlow = true;
+      activeSlowCount += 1;
+      notifySlowListeners();
+    }, SLOW_REQUEST_THRESHOLD_MS);
+  }
+
+  try {
+    return await fetch(resolveApiUrl(url), {
+      ...options,
+      headers,
+      credentials: "include", // send cookies alongside
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (markedSlow) {
+      activeSlowCount = Math.max(0, activeSlowCount - 1);
+      notifySlowListeners();
+    }
+  }
 }
 
 export const notificationApi = {

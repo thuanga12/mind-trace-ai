@@ -181,7 +181,7 @@ async def _authorize_conversation_participant(
         if not current_user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản Chuyên gia cần được Admin phê duyệt xác minh trước khi nhắn tin với khách hàng.",
+                detail="Hồ sơ Reader cần được Admin duyệt trước khi nhắn tin với khách hàng.",
             )
         pro_profile = await _find_pro_profile_for_user(db, current_user.id)
         pro_profile_id = str(pro_profile.get("id", "")) if pro_profile else ""
@@ -191,7 +191,7 @@ async def _authorize_conversation_participant(
             sender_name = (
                 (pro_profile.get("full_name") if pro_profile else None)
                 or current_user.full_name
-                or "Chuyên gia"
+                or "Reader"
             )
             return "PROFESSIONAL", conv_user_id, sender_name
 
@@ -223,7 +223,7 @@ async def list_chat_rooms(
         if not current_user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản Chuyên gia cần được Admin phê duyệt xác minh trước khi sử dụng mục tin nhắn.",
+                detail="Hồ sơ Reader cần được Admin duyệt trước khi sử dụng mục tin nhắn.",
             )
         pro_profile = await _find_pro_profile_for_user(db, current_user.id)
         pro_id = str(pro_profile.get("id", "")) if pro_profile else ""
@@ -243,39 +243,88 @@ async def list_chat_rooms(
             continue
         grouped.setdefault((uid, pid), []).append(apt)
 
+    if not grouped:
+        return []
+
+    # Batch-preload existing conversations once (eliminates write-on-read + N+1 storm)
+    if current_user.role == "PROFESSIONAL":
+        pro_ids_set = {pid for (_, pid) in grouped.keys()}
+        existing_convs = await db.consultation_conversations.find(
+            {"professional_id": {"$in": list(pro_ids_set)}}
+        ).to_list(length=500)
+    else:
+        existing_convs = await db.consultation_conversations.find(
+            {"user_id": current_user.id}
+        ).to_list(length=500)
+
+    conv_by_pair: Dict[Tuple[str, str], Dict[str, Any]] = {
+        (str(c.get("user_id", "")), str(c.get("professional_id", ""))): c
+        for c in existing_convs
+    }
+
+    # Only create missing canonical conversations (zero writes on normal read path!)
+    for (uid, pid), pair_apts in grouped.items():
+        if (uid, pid) not in conv_by_pair:
+            latest_apt = pair_apts[0]
+            conv = await ensure_conversation_for_appointment(
+                db=db,
+                user_id=uid,
+                professional_id=pid,
+                professional_user_id=latest_apt.get("professional_user_id"),
+                appointment_id=str(latest_apt["_id"]),
+                created_at=pair_apts[-1].get("created_at"),
+            )
+            conv_by_pair[(uid, pid)] = conv
+
+    conv_ids = [str(c["_id"]) for c in conv_by_pair.values() if c.get("_id")]
+    # Batch-load messages for all user's conversations in 1 query
+    all_msgs = (
+        await db.consultation_messages.find({"conversation_id": {"$in": conv_ids}})
+        .sort("created_at", -1)
+        .to_list(length=1000)
+        if conv_ids
+        else []
+    )
+    last_msg_by_conv: Dict[str, Dict[str, Any]] = {}
+    unread_by_conv: Dict[str, int] = {}
+    for m in all_msgs:
+        cid = str(m.get("conversation_id") or "")
+        if cid and cid not in last_msg_by_conv:
+            last_msg_by_conv[cid] = m
+        if cid and str(m.get("sender_id") or "") != current_user.id and not bool(m.get("is_read", False)):
+            unread_by_conv[cid] = unread_by_conv.get(cid, 0) + 1
+
+    # Batch-load peer profiles (professionals / users) in 1 query
+    pro_map: Dict[str, Dict[str, Any]] = {}
+    user_map: Dict[str, Dict[str, Any]] = {}
+    if current_user.role == "PROFESSIONAL":
+        client_uids = list({uid for (uid, _) in grouped.keys()})
+        if client_uids:
+            client_docs = await db.users.find({"_id": {"$in": client_uids}}).to_list(length=200)
+            user_map = {str(u["_id"]): u for u in client_docs}
+    else:
+        pro_ids = list({pid for (_, pid) in grouped.keys()})
+        if pro_ids:
+            pro_docs = await db.professionals.find({"_id": {"$in": pro_ids}}).to_list(length=200)
+            pro_map = {str(p.get("id") or p.get("_id")): p for p in pro_docs}
+            missing_avatar_uids = [
+                str(p["user_id"])
+                for p in pro_docs
+                if not p.get("avatar_url") and p.get("user_id")
+            ]
+            if missing_avatar_uids:
+                pro_user_docs = await db.users.find({"_id": {"$in": missing_avatar_uids}}).to_list(length=200)
+                user_map = {str(u["_id"]): u for u in pro_user_docs}
+
     rooms: List[ChatRoomOut] = []
     for (uid, pid), pair_apts in grouped.items():
         latest_apt = pair_apts[0]
         apt_ids = [str(a["_id"]) for a in pair_apts]
-
-        # Ensure exactly ONE canonical conversation exists for (uid, pid)
-        conv = await ensure_conversation_for_appointment(
-            db=db,
-            user_id=uid,
-            professional_id=pid,
-            professional_user_id=latest_apt.get("professional_user_id"),
-            appointment_id=apt_ids[0],
-            created_at=pair_apts[-1].get("created_at"),
-        )
-        # Ensure all appointment IDs of this pair are linked
-        if len(apt_ids) > 1:
-            await db.consultation_conversations.update_one(
-                {"_id": conv["_id"]},
-                {"$addToSet": {"appointment_ids": {"$each": apt_ids}}},
-            )
-
+        conv = conv_by_pair[(uid, pid)]
         conv_id = str(conv["_id"])
-        msg_filter = _message_match_query(conv_id, apt_ids)
 
-        last_msg_doc = await db.consultation_messages.find_one(
-            msg_filter,
-            sort=[("created_at", -1)],
-        )
-        unread_count = await db.consultation_messages.count_documents({
-            **msg_filter,
-            "sender_id": {"$ne": current_user.id},
-            "is_read": False,
-        })
+        last_msg_doc = last_msg_by_conv.get(conv_id)
+        unread_count = unread_by_conv.get(conv_id, 0)
 
         statuses = [str(a.get("status", "confirmed")).lower() for a in pair_apts]
         can_send = any(st in ["confirmed", "pending"] for st in statuses)
@@ -293,18 +342,27 @@ async def list_chat_rooms(
 
         if current_user.role == "PROFESSIONAL":
             peer_id = uid
-            peer_name = latest_apt.get("user_name") or latest_apt.get("user_email") or "Khách hàng"
+            client_doc = user_map.get(uid)
+            peer_name = (
+                (client_doc.get("full_name") if client_doc else None)
+                or latest_apt.get("user_name")
+                or latest_apt.get("user_email")
+                or "Khách hàng"
+            )
             peer_role = "USER"
-            peer_title = "Khách hàng tham vấn"
-            peer_avatar = None
+            peer_title = "Khách đặt lịch"
+            peer_avatar = (client_doc.get("avatar_url") if client_doc else None) or None
             peer_is_verified = False
         else:
-            pro_doc = await db.professionals.find_one({"id": pid})
+            pro_doc = pro_map.get(pid)
             peer_id = str((pro_doc.get("user_id") if pro_doc else None) or latest_apt.get("professional_user_id") or pid)
-            peer_name = (pro_doc.get("full_name") if pro_doc else None) or latest_apt.get("professional_name") or "Chuyên gia tư vấn"
+            peer_name = (pro_doc.get("full_name") if pro_doc else None) or latest_apt.get("professional_name") or "Reader"
             peer_role = "PROFESSIONAL"
-            peer_title = (pro_doc.get("title") if pro_doc else None) or latest_apt.get("professional_title") or "Chuyên gia tâm lý"
+            peer_title = (pro_doc.get("title") if pro_doc else None) or latest_apt.get("professional_title") or "Reader Tarot & Thần số học"
             peer_avatar = (pro_doc.get("avatar_url") if pro_doc else None) or ""
+            if not peer_avatar and peer_id:
+                pro_user_doc = user_map.get(peer_id)
+                peer_avatar = (pro_user_doc.get("avatar_url") if pro_user_doc else None) or ""
             peer_is_verified = bool(pro_doc.get("is_verified", False)) if pro_doc else False
 
         last_time = (

@@ -178,10 +178,21 @@ export default function SocialMessengerPage() {
       return;
     }
     void loadMessages(selectedFriendId, false);
-    const timer = setInterval(() => {
-      void loadMessages(selectedFriendId, true);
-      void loadFriendsAndRequests(true);
-    }, 4000);
+    let inFlight = false;
+    const timer = setInterval(async () => {
+      if (inFlight || (typeof document !== "undefined" && document.visibilityState !== "visible")) {
+        return;
+      }
+      inFlight = true;
+      try {
+        await Promise.all([
+          loadMessages(selectedFriendId, true),
+          loadFriendsAndRequests(true),
+        ]);
+      } finally {
+        inFlight = false;
+      }
+    }, 6000);
     return () => clearInterval(timer);
   }, [selectedFriendId, loadMessages, loadFriendsAndRequests]);
 

@@ -11,14 +11,13 @@ import {
   PauseCircle,
   BookOpen,
   HeartHandshake,
-  PhoneCall,
   History,
   RefreshCw,
   Info,
   ShieldCheck,
   HelpCircle,
 } from "lucide-react";
-import { CRISIS_HOTLINE_VI, formatDateVi } from "@/lib/utils";
+import { formatDateVi } from "@/lib/utils";
 import { useUserTheme } from "@/features/theme/ThemeContext";
 
 export interface DassQuestionItem {
@@ -754,28 +753,14 @@ export function Dass21CalmExperience({
             </div>
             <p className={`text-[14px] leading-[1.6] ${t.textSecondary}`}>
               Nếu bạn đang cảm thấy quá tải, bế tắc hoặc có suy nghĩ tự làm tổn thương bản thân, xin đừng đối mặt một
-              mình. Hãy liên hệ ngay người thân tin cậy, chuyên gia tâm lý hoặc đường dây hỗ trợ:
+              mình. Hãy chia sẻ với người thân tin cậy hoặc kết nối cùng chuyên gia tâm lý:
             </p>
             <div className="flex flex-wrap gap-2.5">
-              <a
-                href={`tel:${CRISIS_HOTLINE_VI.phone}`}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-[14px] font-semibold transition-colors ${t.btnSecondary}`}
-              >
-                <PhoneCall className="w-4 h-4 text-[#548E84]" aria-hidden="true" />
-                <span>{CRISIS_HOTLINE_VI.name}: {CRISIS_HOTLINE_VI.phone}</span>
-              </a>
-              <a
-                href={`tel:${CRISIS_HOTLINE_VI.emergencyPhone}`}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-[14px] font-semibold transition-colors ${t.btnSecondary}`}
-              >
-                <PhoneCall className="w-4 h-4 text-[#548E84]" aria-hidden="true" />
-                <span>Cấp cứu y tế: {CRISIS_HOTLINE_VI.emergencyPhone}</span>
-              </a>
               <Link
-                href="/experts"
+                href="/support-centers"
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[14px] font-semibold transition-colors ${t.btnPrimary}`}
               >
-                <span>Kết nối chuyên gia</span>
+                <span>Tìm cơ sở hỗ trợ tâm lý</span>
               </Link>
             </div>
           </div>

@@ -74,7 +74,7 @@ export default function ProfilePage() {
   const todayStr = getTodayIsoString();
   const computedAge = computeAgeFromBirthDate(birthDate);
 
-  // Fetch private profile from MongoDB Atlas
+  // Fetch private profile from hệ thống
   useEffect(() => {
     let active = true;
     async function loadProfile() {
@@ -234,7 +234,7 @@ export default function ProfilePage() {
         vipExpiresAt: updatedProfile.vip_expires_at ?? null,
       });
 
-      setSuccessMsg("Đã lưu thay đổi hồ sơ vào MongoDB Atlas và cập nhật thanh điều hướng!");
+      setSuccessMsg("Đã lưu thay đổi hồ sơ vào hệ thống và cập nhật thanh điều hướng!");
     } catch {
       setErrorMsg("Lỗi kết nối máy chủ khi lưu hồ sơ.");
     } finally {
@@ -298,7 +298,7 @@ export default function ProfilePage() {
       {isLoadingProfile ? (
         <div className="astra-card p-10 text-center space-y-3">
           <Loader2 className="w-7 h-7 text-[#6457E8] animate-spin mx-auto" />
-          <p className="text-xs text-[#A6A0BF]">Đang tải hồ sơ cá nhân từ MongoDB Atlas...</p>
+          <p className="text-xs text-[#A6A0BF]">Đang tải hồ sơ cá nhân từ hệ thống...</p>
         </div>
       ) : (
         <div className="astra-card p-6 md:p-8 space-y-6">
@@ -494,7 +494,7 @@ export default function ProfilePage() {
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang lưu lên MongoDB Atlas...</span>
+                    <span>Đang lưu dữ liệu...</span>
                   </>
                 ) : (
                   <>

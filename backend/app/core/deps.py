@@ -9,6 +9,12 @@ from bson import ObjectId, errors as bson_errors
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.mongodb import MongoDBManager
+from app.repositories.user_repository import PGUserRepository
+
+
+def is_pg_backend() -> bool:
+    """Return True when the active backend database is PostgreSQL/SQLAlchemy."""
+    return settings.DATABASE_BACKEND.strip().lower() in {"postgresql", "postgres", "pg", "sql"}
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/auth/login",
@@ -92,8 +98,30 @@ def get_token_from_request(
     return None
 
 
+def _pg_user_to_current_user(pg_user) -> MongoUser:
+    profile = pg_user.profile
+    return MongoUser(
+        id=str(pg_user.id),
+        email=pg_user.email,
+        full_name=pg_user.full_name,
+        role=pg_user.role,
+        is_active=bool(pg_user.is_active),
+        is_verified=bool(pg_user.is_verified),
+        avatar_url=pg_user.avatar_url or (profile.avatar_url if profile else None),
+        birth_date=profile.date_of_birth if profile else None,
+        address=profile.address if profile else None,
+        is_vip=bool(pg_user.is_vip),
+        vip_expires_at=pg_user.vip_expires_at,
+        created_at=pg_user.created_at,
+    )
+
+
+CurrentUser = MongoUser
+
+
 async def get_current_user(
     token: Optional[str] = Depends(get_token_from_request),
+    db: Session = Depends(get_db),
 ) -> MongoUser:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -112,7 +140,18 @@ async def get_current_user(
     except Exception:
         raise credentials_exception
 
-    # Query MongoDB Atlas
+    if is_pg_backend():
+        pg_user = PGUserRepository.get_by_id(db, user_id)
+        if not pg_user:
+            raise credentials_exception
+        if not pg_user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản này đã bị tạm khóa.",
+            )
+        return _pg_user_to_current_user(pg_user)
+
+    # Legacy MongoDB Atlas path
     try:
         mongo_db = MongoDBManager.get_db()
     except Exception as e:
@@ -164,8 +203,9 @@ async def get_current_user(
 
 async def get_current_user_optional(
     token: Optional[str] = Depends(get_token_from_request),
+    db: Session = Depends(get_db),
 ) -> Optional[MongoUser]:
-    """Return MongoUser if valid token is provided, or None for guest requests."""
+    """Return CurrentUser if valid token is provided, or None for guest requests."""
     if not token:
         return None
     try:
@@ -173,6 +213,11 @@ async def get_current_user_optional(
         user_id: str = payload.get("sub")
         if not user_id:
             return None
+        if is_pg_backend():
+            pg_user = PGUserRepository.get_by_id(db, user_id)
+            if not pg_user or not pg_user.is_active:
+                return None
+            return _pg_user_to_current_user(pg_user)
         mongo_db = MongoDBManager.get_db()
         query_conditions = []
         try:
@@ -253,22 +298,22 @@ def require_professional(current_user: MongoUser = Depends(get_current_user)) ->
     if current_user.role != "PROFESSIONAL":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Người cung cấp dịch vụ Tarot & Thần số học (PROFESSIONAL).",
         )
     return current_user
 
 
 def require_verified_professional(current_user: MongoUser = Depends(get_current_user)) -> MongoUser:
-    """Guarantees caller is an active, verified PROFESSIONAL approved by Admin."""
+    """Guarantees caller is an active, approved PROFESSIONAL provider."""
     if current_user.role != "PROFESSIONAL":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Chuyên gia tư vấn (PROFESSIONAL).",
+            detail="Quyền truy cập bị từ chối. Khu vực này chỉ dành riêng cho Người cung cấp dịch vụ Tarot & Thần số học (PROFESSIONAL).",
         )
     if not current_user.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Hồ sơ chuyên môn của bạn đang chờ Quản trị viên (Admin) xét duyệt và cấp phép hành nghề. Vui lòng liên hệ ban quản trị để được phê duyệt kích hoạt.",
+            detail="Hồ sơ dịch vụ Tarot & Thần số học của bạn đang chờ Quản trị viên (Admin) kiểm duyệt. Bạn có thể cập nhật hồ sơ trong khi chờ duyệt.",
         )
     return current_user
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Navbar } from "@/components/layout/Navbar";
 import { MobileNav } from "@/components/layout/MobileNav";
+import { ColdStartNotice } from "@/components/layout/ColdStartNotice";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { UserThemeProvider, useUserTheme } from "@/features/theme/ThemeContext";
@@ -19,7 +20,9 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     pathname === "/" ||
     pathname === "/tarot/daily" ||
     pathname === "/knowledge" ||
-    pathname.startsWith("/knowledge/");
+    pathname.startsWith("/knowledge/") ||
+    pathname === "/news" ||
+    pathname.startsWith("/news/");
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isAdminPage = pathname.startsWith("/admin");
   const isProfessionalPage = pathname.startsWith("/professional");
@@ -94,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <AuthProvider>
       <UserThemeProvider>
         <ShellInner>{children}</ShellInner>
+        <ColdStartNotice />
       </UserThemeProvider>
     </AuthProvider>
   );

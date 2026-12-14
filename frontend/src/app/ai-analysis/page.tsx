@@ -208,7 +208,7 @@ export default function AIAnalysisPage() {
               </span>
             ) : (
               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30">
-                Gemini AI thật • Đã lưu MongoDB Atlas
+                Gemini AI thật • Đã lưu an toàn
               </span>
             )}
           </div>

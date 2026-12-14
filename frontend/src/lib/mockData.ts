@@ -24,7 +24,7 @@ export const PHQ9_QUESTIONNAIRE: Questionnaire = {
   code: "PHQ-9",
   title: "Đánh giá Sàng lọc Trầm cảm PHQ-9 (Patient Health Questionnaire)",
   description: "Thang đo tiêu chuẩn 9 câu hỏi nhằm nhận diện các dấu hiệu trầm cảm trong 2 tuần qua. Được công nhận quốc tế và phát triển bởi các bác sĩ Robert L. Spitzer, Janet B.W. Williams, Kurt Kroenke.",
-  disclaimer: "LƯU Ý QUAN TRỌNG: Kết quả này chỉ mang tính chất sàng lọc sơ bộ hỗ trợ theo dõi cảm xúc, KHÔNG PHẢI là chẩn đoán y khoa chính thức. Nếu bạn đang gặp khủng hoảng tâm lý, vui lòng liên hệ chuyên gia hoặc tổng đài 1900 599 930.",
+  disclaimer: "LƯU Ý QUAN TRỌNG: Kết quả này chỉ mang tính chất sàng lọc sơ bộ hỗ trợ theo dõi cảm xúc, KHÔNG PHẢI là chẩn đoán y khoa chính thức. Nếu bạn đang gặp khó khăn tâm lý, vui lòng liên hệ chuyên gia tâm lý hoặc cơ sở y tế.",
   estimatedMinutes: 3,
   questionsCount: 9,
   options: [

@@ -81,10 +81,10 @@ export function AdminNavbar({ onToggleMobileMenu }: AdminNavbarProps) {
       <div className="flex items-center gap-2.5">
         <ThemeSwitcher variant="compact" />
 
-        {/* System Health / MongoDB Live Indicator */}
+        {/* System Health / hệ thống Live Indicator */}
         <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--surface-secondary)] border border-[var(--border)] text-[11px] text-[var(--text-secondary)]">
           <span className="w-2 h-2 rounded-full bg-[var(--primary)]" />
-          <span>MongoDB Atlas: Trực tuyến</span>
+          <span>Hệ thống: Trực tuyến</span>
         </div>
 
         {/* Admin Badge */}
